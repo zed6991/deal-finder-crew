@@ -55,6 +55,7 @@ class Filters:
     style: str = ""  # a look from style.AESTHETICS, e.g. old_money
     occasion: str = ""  # an occasion from style.OCCASIONS, e.g. office
     sort: str = "score"  # score | discount | price | price_desc | newest
+    group_colours: bool = False  # show one card per item, listing its other colours
     limit: int = 60
     offset: int = 0
 
@@ -203,12 +204,41 @@ def search(db: DB, f: Filters, sizes: dict[str, str] | None = None) -> dict:
         "newest": lambda d: (d["first_seen"] or "", d["score"]),
     }
     items.sort(key=keys.get(f.sort, keys["score"]), reverse=f.sort == "newest")
+    if f.group_colours:
+        items = group_colours(items)
     if f.sort == "score" and not f.stores:
         items = mix_stores(items)
     return {
         "total": len(items),
         "items": items[f.offset: f.offset + f.limit],
     }
+
+
+def family(d: dict) -> tuple[str, str]:
+    """Colours of one item share a shop and a name, give or take the colour."""
+    title = " ".join(str(d["title"] or "").lower().split())
+    colour = " ".join(str(d.get("colour") or "").lower().split())
+    if colour and title.endswith(" " + colour):
+        title = title[: -len(colour) - 1]
+    return d["store"], title.rstrip(" -–")
+
+
+def group_colours(items: list[dict], keep: int = 8) -> list[dict]:
+    """One entry per item: the first of its colours in `items` order leads,
+    and carries every colour (itself first) so the page can offer the others."""
+    leads: dict[tuple[str, str], dict] = {}
+    out = []
+    for d in items:
+        key = family(d)
+        lead = leads.get(key)
+        entry = {"id": d["id"], "colour": d.get("colour"), "image": d.get("image"), "price": d["price"]}
+        if lead is None:
+            d = {**d, "colours": [entry]}
+            leads[key] = d
+            out.append(d)
+        elif len(lead["colours"]) < keep:
+            lead["colours"].append(entry)
+    return out
 
 
 def mix_stores(items: list[dict], penalty: float = 4.0) -> list[dict]:
