@@ -67,7 +67,8 @@ function refreshControl({ compact = false } = {}) {
     const busy = isSyncing();
     btn.disabled = busy;
     btn.classList.toggle("busy", busy);
-    btn.replaceChildren(icon("refresh"), el("span", { text: busy ? "Refreshing" : "Refresh Deals" }));
+    btn.replaceChildren(icon("refresh"), el("span", { class: "refresh-text", text: busy ? "Refreshing" : "Refresh Deals" }));
+    btn.setAttribute("aria-label", busy ? "Refreshing deals" : "Refresh deals");
     note.textContent = refreshLabel();
   };
   node.draw();
@@ -204,13 +205,20 @@ function dealCard(d, { onopen, selected = false, extra = null } = {}) {
   el("div", { class: "card-body" },
     el("div", { class: "brand-line" }, el("b", { text: d.brand }), d.brand !== d.store_name && el("span", { text: d.store_name })),
     el("div", { class: "card-name", text: d.title }),
+    colourLine(d),
     priceRow(d),
     signal(d),
     extra));
-  const open = () => (onopen ? onopen(d) : openProduct(d.id));
+  const open = () => (onopen ? onopen(d) : openProduct(d.id, d.colours));
   card.addEventListener("click", open);
   card.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
   return card;
+}
+
+// Other colours of the same item, folded into this card.
+function colourLine(d) {
+  const n = d.colours?.length || 0;
+  return n > 1 ? el("div", { class: "colours-line", text: `${n} colours on sale` }) : null;
 }
 
 // One reason to look, not five: the strongest signal a card has.
@@ -226,10 +234,10 @@ function signal(d) {
 function featureCard(d) {
   const url = safeUrl(d.url);
   const was = d.was_price || d.prev_price;
-  const details = el("button", { class: "btn primary", onclick: () => openProduct(d.id) }, "See Details");
+  const open = () => openProduct(d.id, d.colours);
+  const details = el("button", { class: "btn primary", onclick: (e) => { e.stopPropagation(); open(); } }, "See Details");
   const well = el("div", { class: "well" }, imageWell(d, 900), favButton(d));
-  well.addEventListener("click", () => openProduct(d.id));
-  return el("article", { class: "feature", "aria-label": "Today’s best deal" },
+  const card = el("article", { class: "feature", "aria-label": "Today’s best deal" },
     well,
     el("div", { class: "feature-body" },
       el("div", { class: "eyebrow", text: "Today’s best deal" }),
@@ -239,8 +247,11 @@ function featureCard(d) {
         el("span", { class: "price sale", text: money(d.price) }),
         was && el("span", { class: "was", text: money(was) })),
       d.saving > 0 && el("p", { class: "feature-save", text: `You save ${money(d.saving)}. That’s ${offPct(d)}% off.` }),
+      colourLine(d),
       el("div", { class: "feature-actions" }, details,
-        url && el("a", { class: "btn", href: url, target: "_blank", rel: "noopener noreferrer" }, `Shop at ${d.store_name}`, icon("arrow-up-right")))));
+        url && el("a", { class: "btn", href: url, target: "_blank", rel: "noopener noreferrer", onclick: (e) => e.stopPropagation() }, `Shop at ${d.store_name}`, icon("arrow-up-right")))));
+  card.addEventListener("click", open);
+  return card;
 }
 
 // Pick one, or none: tapping the chosen chip again clears it.
@@ -304,10 +315,39 @@ function queryString(f, offset = 0) {
   return p.toString();
 }
 
+const saveFilters = () => local.set("df.filters", { ...filters, category: [] });
+const sizesSet = () => Object.values(status.settings.sizes || {}).some(Boolean);
+
+// One-tap filters people reach for most, shown on the page rather than in the sheet.
+const QUICK = [
+  { label: "50%+ off", on: (f) => Number(f.min_discount) >= 50, set: (f, on) => { f.min_discount = on ? 50 : 0; } },
+  { label: "Under $100", on: (f) => Number(f.max_price) === 100 && !Number(f.min_price), set: (f, on) => { f.max_price = on ? 100 : ""; f.min_price = ""; } },
+  { label: "In my sizes", on: (f) => f.my_sizes, set: (f, on) => { f.my_sizes = on; }, needsSizes: true },
+  { label: "Premium shops", on: (f) => f.premium_only, set: (f, on) => { f.premium_only = on; } },
+  { label: "Natural fibres", on: (f) => f.fabric === "natural", set: (f, on) => { f.fabric = on ? "natural" : "any"; } },
+];
+
+// Filters set in the sheet that no quick chip shows, each removable with one tap.
+function activePills(f) {
+  const shopNames = f.store.map((k) => status.stores.find((s) => s.key === k)?.name).filter(Boolean);
+  const disc = Number(f.min_discount);
+  const lo = Number(f.min_price) || 0, hi = Number(f.max_price) || 0;
+  return [
+    f.style && [status.aesthetics[f.style] || f.style, () => { f.style = ""; }],
+    f.occasion && [status.occasions[f.occasion] || f.occasion, () => { f.occasion = ""; }],
+    disc && disc !== 50 && [`${disc}%+ off`, () => { f.min_discount = 0; }],
+    (lo || hi) && !(hi === 100 && !lo) && [lo && hi ? `${money(lo)}–${money(hi)}` : lo ? `From ${money(lo)}` : `Up to ${money(hi)}`,
+      () => { f.min_price = ""; f.max_price = ""; }],
+    f.fabric === "stretch" && ["Natural + stretch", () => { f.fabric = "any"; }],
+    !f.include_storewide && ["No store-wide sales", () => { f.include_storewide = true; }],
+    shopNames.length && [shopNames.length === 1 ? shopNames[0] : `${shopNames.length} shops`, () => { f.store = []; }],
+  ].filter(Boolean);
+}
+
 async function dealsView(params) {
   const cat = params.get("category");
   filters.category = cat ? [cat] : [];
-  local.set("df.filters", { ...filters, category: [] });
+  saveFilters();
 
   // A shop link (from Insights) narrows this visit only; saved filters stay as they are.
   const shop = status.stores.find((s) => s.key === params.get("store"));
@@ -317,28 +357,56 @@ async function dealsView(params) {
   const more = el("div", { class: "load-more" });
   const extraBox = el("div");
   const hero = el("div");
+  const refine = el("div", { class: "scroller refine", role: "toolbar", "aria-label": "Quick filters" });
 
   const search = el("input", { type: "search", placeholder: "Search brands, styles, colours", "aria-label": "Search deals", value: filters.q, enterkeyhint: "search" });
+  const clearSearch = el("button", { type: "button", class: "search-clear", "aria-label": "Clear search", hidden: !filters.q }, icon("xmark"));
   let debounce;
+  const setQuery = (v) => { filters.q = v.trim(); saveFilters(); load(); };
   search.addEventListener("input", () => {
+    clearSearch.hidden = !search.value;
     clearTimeout(debounce);
-    debounce = setTimeout(() => { filters.q = search.value.trim(); local.set("df.filters", { ...filters, category: [] }); load(); }, 250);
+    debounce = setTimeout(() => setQuery(search.value), 250);
   });
+  search.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && search.value) { e.stopPropagation(); search.value = ""; clearSearch.hidden = true; setQuery(""); }
+    if (e.key === "Enter") search.blur();
+  });
+  clearSearch.addEventListener("click", () => { search.value = ""; clearSearch.hidden = true; setQuery(""); search.focus(); });
 
-  const filterBtn = el("button", { class: "icon-btn filter-btn", "aria-label": "Filters", onclick: () => openFilters(load) }, icon("sliders"));
-  const markFilters = () => { const n = filterCount(); if (n) filterBtn.dataset.count = n; else delete filterBtn.dataset.count; };
-  markFilters();
-
-  const chips = el("div", { class: "scroller" },
+  const chips = el("div", { class: "scroller cats" },
     el("a", { class: "chip", href: "#/deals", "aria-pressed": String(!cat), text: "All" }),
     status.categories.map((c) => el("a", { class: "chip", href: `#/deals?category=${encodeURIComponent(c)}`, "aria-pressed": String(c === cat), text: c })));
+  // Keep the chosen category in view when the row scrolls.
+  requestAnimationFrame(() => chips.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "center" }));
 
   const sortSel = el("select", { "aria-label": "Sort by" },
     [["score", "Best deal"], ["discount", "Biggest discount"], ["price", "Price: low to high"], ["price_desc", "Price: high to low"], ["newest", "Newest"]]
       .map(([v, t]) => el("option", { value: v, text: t, selected: v === filters.sort })));
-  sortSel.addEventListener("change", () => { filters.sort = sortSel.value; local.set("df.filters", { ...filters, category: [] }); load(); });
+  sortSel.addEventListener("change", () => { filters.sort = sortSel.value; saveFilters(); load(); });
 
-  const subtitle = el("p", { class: "subtitle" });
+  const apply = () => { saveFilters(); load(); };
+  function drawRefine() {
+    const n = filterCount();
+    const all = el("button", { type: "button", class: "chip filters-chip", "aria-haspopup": "dialog", onclick: () => openFilters(load) },
+      icon("sliders"), "Filters", n ? el("span", { class: "count", text: n }) : null);
+    const quick = QUICK.map((q) => {
+      const on = q.on(filters);
+      return el("button", { type: "button", class: "chip", "aria-pressed": String(on), onclick: () => {
+        if (q.needsSizes && !on && !sizesSet()) { toast("Add your sizes in Stores first"); location.hash = "#/stores"; return; }
+        q.set(filters, !on); apply();
+      } }, q.label);
+    });
+    const pills = activePills(filters).map(([label, clear]) =>
+      el("button", { type: "button", class: "chip removable", "aria-label": `Remove filter: ${label}`, onclick: () => { clear(); apply(); } },
+        label, icon("xmark")));
+    const reset = n ? el("button", { type: "button", class: "chip plain", onclick: () => {
+      Object.assign(filters, { ...DEFAULT_FILTERS, q: filters.q, sort: filters.sort, category: filters.category }); apply();
+    } }, "Clear all") : null;
+    refine.replaceChildren(...[all, ...pills, ...quick, reset].filter(Boolean));
+  }
+
+  const subtitle = el("p", { class: "subtitle deals-sub" });
   function subtitleText() {
     const n = status.stores.filter((s) => s.kind !== "search" && s.products).length;
     const styled = [status.aesthetics[filters.style], status.occasions[filters.occasion] && `for ${status.occasions[filters.occasion].toLowerCase()}`].filter(Boolean).join(" ");
@@ -347,31 +415,65 @@ async function dealsView(params) {
     return styled ? `${styled} markdowns from ${n} shops, ranked by real value.` : `The best markdowns from ${n} shops, ranked by real value.`;
   }
 
-  let offset = 0;
+  // Later requests win: typing fast or tapping chips never shows stale results.
+  let offset = 0, total = 0, request = 0, loading = false;
   async function load(append = false) {
-    markFilters();
+    const mine = ++request;
+    loading = true;
+    drawRefine();
     subtitle.textContent = subtitleText();
-    if (!append) { offset = 0; grid.replaceChildren(...skeletonGrid().children); more.replaceChildren(); }
+    if (!append) {
+      offset = 0;
+      grid.setAttribute("aria-busy", "true");
+      grid.replaceChildren(...skeletonGrid().children);
+      more.replaceChildren();
+    } else {
+      more.replaceChildren(el("span", { class: "spinner" }));
+    }
     let r;
     try {
       r = await api(`/deals?${queryString(shop ? { ...filters, store: [shop.key] } : filters, offset)}`);
-    } catch (err) { grid.replaceChildren(el("div", { class: "error-card", text: err.message })); return; }
+    } catch (err) {
+      if (mine !== request) return;
+      loading = false;
+      (append ? more : grid).replaceChildren(el("div", { class: "error-card", style: "grid-column:1/-1" }, err.message, " ",
+        el("button", { class: "text-btn", onclick: () => load(append) }, "Try Again")));
+      return;
+    }
+    if (mine !== request) return;
+    loading = false;
+    total = r.total;
+    grid.removeAttribute("aria-busy");
     // The unfiltered front page leads with its single best deal.
     const lead = !append && !cat && !shop && !filters.q && !filterCount() && filters.sort === "score" && r.items.length > 4;
-    hero.replaceChildren(lead ? featureCard(r.items[0]) : "");
+    if (!append) hero.replaceChildren(lead ? featureCard(r.items[0]) : "");
     const cards = (lead ? r.items.slice(1) : r.items).map((d) => dealCard(d));
     if (append) grid.append(...cards); else grid.replaceChildren(...cards);
     offset += r.items.length;
-    meta.replaceChildren(el("span", { text: `${r.total.toLocaleString()} ${r.total === 1 ? "deal" : "deals"}` }), el("label", { class: "sort" }, "Sort", sortSel));
-    more.replaceChildren(offset < r.total ? el("button", { class: "btn", onclick: () => load(true) }, "Show More") : "");
+    meta.replaceChildren(
+      el("span", { class: "count", "aria-live": "polite", text: `${r.total.toLocaleString()} ${r.total === 1 ? "deal" : "deals"}` }),
+      el("label", { class: "sort" }, el("span", { class: "sort-label", text: "Sort" }), sortSel));
+    more.replaceChildren(offset < r.total
+      ? el("button", { class: "btn", onclick: () => load(true) }, `Show More · ${(r.total - offset).toLocaleString()} left`)
+      : r.total > 12 ? el("p", { class: "end-note", text: "That’s everything. Try another category or fewer filters for more." }) : "");
     if (!r.total) {
       grid.replaceChildren(el("div", { style: "grid-column:1/-1" }, status.empty
         ? syncingNotice()
-        : emptyState("search", "No deals match", "Try fewer filters, or search other words.",
-          filterCount() ? el("button", { class: "btn", onclick: () => { Object.assign(filters, { ...DEFAULT_FILTERS, q: filters.q, sort: filters.sort }); load(); } }, "Clear Filters") : null)));
+        : emptyState("search", "No deals match", filters.q ? `Nothing for “${filters.q}”${filterCount() ? " with these filters" : ""}. Try other words.` : "Try fewer filters or another category.",
+          el("div", { class: "empty-actions" },
+            filters.q ? el("button", { class: "btn", onclick: () => { search.value = ""; clearSearch.hidden = true; setQuery(""); } }, "Clear Search") : null,
+            filterCount() ? el("button", { class: "btn primary", onclick: () => { Object.assign(filters, { ...DEFAULT_FILTERS, q: filters.q, sort: filters.sort }); apply(); } }, "Clear Filters") : null))));
     }
     renderExtraPrompt();
   }
+
+  // Load the next page as the end of the grid comes into view.
+  const sentinel = el("div", { class: "sentinel", "aria-hidden": "true" });
+  const io = new IntersectionObserver((entries) => {
+    if (!sentinel.isConnected) { io.disconnect(); return; }
+    if (entries.some((e) => e.isIntersecting) && !loading && offset && offset < total) load(true);
+  }, { rootMargin: "900px 0px" });
+  io.observe(sentinel);
 
   function renderExtraPrompt() {
     const q = [filters.q, cat].filter(Boolean).join(" ");
@@ -391,8 +493,10 @@ async function dealsView(params) {
     storageNotice(),
     isSyncing() && status.empty ? syncingNotice() : null,
     hero,
-    el("div", { class: "search-row" }, el("label", { class: "searchbar" }, icon("search"), search), filterBtn),
-    chips, meta, grid, more, extraBox));
+    el("div", { class: "toolbar" },
+      el("div", { class: "search-row" }, el("label", { class: "searchbar" }, icon("search"), search, clearSearch)),
+      chips),
+    refine, meta, grid, sentinel, more, extraBox));
   load();
   if (isSyncing()) {
     poll = setInterval(async () => {
@@ -401,6 +505,14 @@ async function dealsView(params) {
     }, 5000);
   }
 }
+
+// "/" jumps to search on the Deals page, as on most sites with a search box.
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || !$("#sheet").hidden) return;
+  const box = $('.searchbar input');
+  if (box) { e.preventDefault(); box.focus(); }
+});
 
 async function runExtra(q, box) {
   box.replaceChildren(el("div", { class: "result-meta" }, el("span", { class: "spinner" }), el("span", { text: "Searching other shops…" })));
@@ -507,7 +619,25 @@ function mySizesFor(category) {
   return (status.settings.sizes[group] || "").split(/[,/]/).map((s) => s.trim().toLowerCase()).filter(Boolean);
 }
 
-async function openProduct(id) {
+const titleCase = (t) => String(t || "").toLowerCase().replace(/(^|[\s/-])\S/g, (c) => c.toUpperCase());
+
+function colourPicker(colours, currentId) {
+  if (!colours || colours.length < 2) return null;
+  return el("div", { class: "colour-picker", role: "list" }, colours.map((c) => {
+    const src = sized(c.image, 160);
+    const on = c.id === currentId;
+    return el("button", {
+      type: "button", class: `swatch${on ? " on" : ""}`, role: "listitem", "aria-current": on ? "true" : null,
+      "aria-label": `${titleCase(c.colour) || "Colour"}, ${money(c.price)}`,
+      onclick: () => { if (!on) openProduct(c.id, colours); },
+    },
+    src ? el("img", { src, alt: "", loading: "lazy", referrerpolicy: "no-referrer" }) : el("span", { class: "swatch-ph" }, icon("shirt")),
+    el("span", { class: "swatch-name", text: titleCase(c.colour) || "—" }),
+    el("span", { class: "swatch-price", text: money(c.price) }));
+  }));
+}
+
+async function openProduct(id, colours = null) {
   let d;
   try { d = await api(`/products/${encodeURIComponent(id)}`); } catch (err) { toast(err.message); return; }
   const url = safeUrl(d.url);
@@ -565,6 +695,8 @@ async function openProduct(id) {
         el("div", { class: "detail-actions" },
           url ? el("a", { class: "btn primary", href: url, target: "_blank", rel: "noopener noreferrer" }, `Buy at ${d.store_name}`, icon("arrow-up-right")) : el("span"),
           fav, copy))),
+    colours?.length > 1 && el("div", { class: "group-label", text: `${colours.length} colours on sale` }),
+    colourPicker(colours, d.id),
     why.length > 0 && el("div", { class: "quote" }, el("b", { text: "Why this score" }), `${why.join(", ")}.`.replace(/^./, (c) => c.toUpperCase())),
     d.history.length > 0 && el("div", { class: "group-label", text: "Price history" }),
     d.history.length > 0 && el("div", { class: "group" }, sparkline(d.history, d.price)

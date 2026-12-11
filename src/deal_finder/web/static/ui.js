@@ -122,7 +122,8 @@ let lastFocus = null;
 export function openSheet(title, content) {
   const sheet = $("#sheet");
   const backdrop = $("#sheet-backdrop");
-  lastFocus = document.activeElement;
+  // Swapping content in an open sheet (another colour) keeps the original return point.
+  if (sheet.hidden || sheet.classList.contains("closing")) lastFocus = document.activeElement;
   const close = el("button", { class: "close-btn", "aria-label": "Close", onclick: closeSheet }, icon("xmark"));
   sheet.replaceChildren(
     el("div", { class: "grabber" }),

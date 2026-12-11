@@ -144,13 +144,17 @@ To try hosted mode locally: `VERCEL=1 APP_PASSWORD=… DATABASE_URL=postgresql:/
 
 ## The app
 
-* **Deals**: leads with the day's single best deal, then everything else.
+* **Deals**: leads with the day's single best deal, then everything else,
+  loading more as you scroll. Each item appears once, with its other colours
+  on sale listed on the card and shown as swatches in its details.
   **Refresh Deals** checks every shop for new prices, one shop at a time.
-  Search, category chips, and filters for discount, price, your
-  sizes, fabric, look, occasion, premium shops, or particular shops. Sort by
-  best deal, discount, price or newest. Tap an item to see its price history,
-  sizes in stock (yours highlighted), the looks and occasions it suits, and
-  why it scored as it did.
+  Search (press `/` to jump to it) and the category chips stay pinned while
+  you scroll. One-tap chips cover 50%+ off, under $100, your sizes, premium
+  shops and natural fibres; **Filters** adds discount, price range, fabric,
+  look, occasion and particular shops, and every filter you turn on shows as
+  a chip you can tap to remove. Sort by best deal, discount, price or newest.
+  Tap an item to see its price history, sizes in stock (yours highlighted),
+  its colours, the looks and occasions it suits, and why it scored as it did.
 * **Outfit**: describe what you need, or just pick a look and an occasion, and
   set a budget. You get up to three outfits that go together, mixing shops,
   within budget and in your sizes, with alternatives to tap and swap.

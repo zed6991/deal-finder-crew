@@ -200,7 +200,7 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None, auto_sync: bo
             q=q[:100], categories=[c for c in category if c in CATEGORIES], stores=store,
             min_discount=min_discount, min_price=min_price, max_price=max_price, fabric=fabric, my_sizes=my_sizes,
             premium_only=premium_only, include_storewide=include_storewide, style=look, occasion=occasion,
-            sort=sort, limit=limit, offset=offset,
+            sort=sort, group_colours=True, limit=limit, offset=offset,
         )
         result = search(db, f, settings()["sizes"])
         saved = db.saved()
