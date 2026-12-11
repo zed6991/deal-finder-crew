@@ -155,6 +155,16 @@ To try hosted mode locally: `VERCEL=1 APP_PASSWORD=… DATABASE_URL=postgresql:/
   a chip you can tap to remove. Sort by best deal, discount, price or newest.
   Tap an item to see its price history, sizes in stock (yours highlighted),
   its colours, the looks and occasions it suits, and why it scored as it did.
+* **For You**: complete looks from today's deals, picked for you. The first
+  visit asks four quick questions: which looks feel like you (up to three),
+  what you dress for, colours you love and never wear, and your budget per
+  outfit and sizes. Each look you picked is paired with each occasion to give
+  up to six outfits, every one within budget, in your sizes and bringing new
+  pieces rather than repeating earlier ones. Tap a piece to buy it, swap it
+  for an alternative, or mark it **Not for me** so it (and its other colours)
+  never comes back. Save looks you like; **Show Different Looks** deals
+  another round. It's free: no model calls. **Edit Style** changes your
+  answers at any time.
 * **Outfit**: describe what you need, or just pick a look and an occasion, and
   set a budget. You get up to three outfits that go together, mixing shops,
   within budget and in your sizes, with alternatives to tap and swap.
@@ -199,6 +209,7 @@ src/deal_finder/
 ├── analytics.py   market-wide numbers for the Insights page
 ├── style.py       style labels: looks, occasions, formality (free rules; optional model)
 ├── stylist.py     brief → shopping list (presets, keywords, or Claude) → up to three outfits
+├── foryou.py      your style profile → a feed of complete looks; "not for me" and saved looks
 ├── extra.py       optional paid search for shops that block catalogue reads
 ├── main.py        command line
 └── web/           FastAPI app and the front end (plain HTML, CSS and JS)

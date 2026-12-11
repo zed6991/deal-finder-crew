@@ -16,13 +16,14 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+from collections.abc import Callable
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
 from deal_finder.db import DB
 from deal_finder.deals import Filters, search
-from deal_finder.normalize import CATEGORIES, _RULES_RE
+from deal_finder.normalize import _RULES_RE, CATEGORIES
 from deal_finder.style import AESTHETICS, OCCASIONS, formality_range
 
 Category = Literal[
@@ -35,6 +36,7 @@ Aesthetic = Literal[tuple(AESTHETICS)]  # type: ignore[valid-type]
 Occasion = Literal[tuple(OCCASIONS)]  # type: ignore[valid-type]
 LOOKS = 3
 REUSED = 25  # points against repeating a piece from an earlier look
+LOOK_FIRST = 40  # extra points, in For You, for a piece labelled with the chosen look
 
 
 class Slot(BaseModel):
@@ -353,8 +355,14 @@ def build_outfit(
     budget: float,
     sizes: dict[str, str] | None = None,
     base: Filters | None = None,
+    allowed: Callable[[dict], bool] | None = None,
+    used: set[str] | None = None,
+    strict_look: bool = False,
 ) -> dict:
-    """Up to three different looks within budget; the first fills `slots`."""
+    """Up to three different looks within budget; the first fills `slots`.
+    `allowed`, when given, rules pieces out (For You's "not for me"); `used`
+    holds product families shown elsewhere, which pick only when nothing new fits;
+    `strict_look` strongly prefers pieces labelled with the plan's look."""
     base = base or Filters()
     pools = []
     for slot in plan.slots:
@@ -364,10 +372,18 @@ def build_outfit(
             min_discount=base.min_discount, my_sizes=base.my_sizes, limit=400,
         )
         items = search(db, f, sizes)["items"]
-        pools.append(rank_for(slot, items, strict=plan.source != "preset", plan=plan)[:60])
+        if allowed:
+            items = [d for d in items if allowed(d)]
+        ranked = rank_for(slot, items, strict=plan.source != "preset", plan=plan)
+        # A strict look strongly prefers pieces labelled for it, but still fills the slot.
+        if strict_look and plan.aesthetic:
+            for d in ranked:
+                d["fit"] += LOOK_FIRST if plan.aesthetic in d["style"]["aesthetics"] else 0
+            ranked.sort(key=lambda d: -d["fit"])
+        pools.append(ranked[:60])
 
     looks: list[dict] = []
-    earlier: set[str] = set()  # product families used by earlier looks
+    earlier: set[str] = set(used or ())  # product families used by earlier looks
     for _ in range(LOOKS):
         taken: set[str] = set()
         chosen: list[dict] = []
