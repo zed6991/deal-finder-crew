@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import time
+from datetime import timedelta
 from pathlib import Path
 from typing import Literal
 
@@ -12,7 +13,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 
-from deal_finder import analytics, auth, extra, style, stylist
+from deal_finder import analytics, auth, extra, foryou, style, stylist
 from deal_finder.db import DB, ON_VERCEL
 from deal_finder.deals import SIZE_GROUPS, Filters, sale_shares, score_row, search
 from deal_finder.normalize import CATEGORIES
@@ -24,6 +25,12 @@ DEFAULT_SETTINGS = {"sizes": {g: "" for g in SIZE_GROUPS}}
 # Leave headroom under Vercel's 300 s function limit.
 CRON_BUDGET = float(os.environ.get("DEAL_FINDER_CRON_BUDGET", "240"))
 OPEN_PATHS = ("/login", "/api/login", "/static/", "/api/cron/", "/favicon.ico")
+
+
+class SavedLook(BaseModel):
+    title: str = Field("", max_length=80)
+    why: str = Field("", max_length=200)
+    ids: list[str] = Field(min_length=1, max_length=8)
 
 
 class Settings(BaseModel):
@@ -278,6 +285,93 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None, auto_sync: bo
             if d:
                 d["saved"] = d["id"] in saved
         return result
+
+    # ── For You ───────────────────────────────────────────────
+
+    def mark_saved(items) -> None:
+        saved = db.saved()
+        for d in items:
+            if d:
+                d["saved"] = d["id"] in saved
+
+    @app.get("/api/foryou/profile")
+    def foryou_profile() -> dict:
+        p = foryou.get_profile(db)
+        return {"profile": p.model_dump() if p else None, "disliked": len(foryou.disliked(db)["ids"])}
+
+    @app.put("/api/foryou/profile")
+    def put_foryou_profile(body: foryou.Profile) -> dict:
+        p = foryou.put_profile(db, body)
+        if not p.ready:
+            raise HTTPException(422, "Pick at least one look or occasion")
+        return {"profile": p.model_dump(), "disliked": len(foryou.disliked(db)["ids"])}
+
+    @app.get("/api/foryou")
+    def foryou_looks(round: int = Query(0, ge=0, le=50)) -> dict:  # noqa: A002
+        p = foryou.get_profile(db)
+        if not p or not p.ready:
+            return {"profile": None, "looks": []}
+        result = foryou.looks(db, p, settings()["sizes"], round)
+        mark_saved(d for look in result["looks"] for s in look["slots"] for d in (s["pick"], *s["alternates"]))
+        saved_ids = {x["id"] for x in foryou.saved_looks(db)}
+        for look in result["looks"]:
+            ids = sorted(s["pick"]["id"] for s in look["slots"] if s["pick"])
+            look["saved_look"] = "-".join(ids)[:200] in saved_ids
+        return result
+
+    @app.post("/api/foryou/dislike/{pid:path}", status_code=204)
+    def foryou_dislike(pid: str) -> None:
+        foryou.dislike(db, pid, item(pid))
+
+    @app.delete("/api/foryou/dislikes", status_code=204)
+    def foryou_reset_dislikes() -> None:
+        db.put("foryou:disliked", {"ids": [], "families": []})
+
+    @app.get("/api/foryou/samples")
+    def foryou_samples() -> dict:
+        """A few pictures per look, for choosing your style."""
+        cached = db.get("foryou:samples", max_age=timedelta(hours=12))
+        if cached:
+            return cached
+        out = {}
+        for key in style.AESTHETICS:
+            items, cats = [], set()
+            for d in search(db, Filters(style=key, limit=80), None)["items"]:
+                if d["image"] and d["category"] not in cats:
+                    cats.add(d["category"])
+                    items.append({"id": d["id"], "image": d["image"], "title": d["title"], "category": d["category"]})
+                if len(items) == 3:
+                    break
+            out[key] = items
+        if any(out.values()):
+            db.put("foryou:samples", out)
+        return out
+
+    @app.get("/api/foryou/saved")
+    def foryou_saved() -> list[dict]:
+        shares = sale_shares(db)
+        out = []
+        for look in foryou.saved_looks(db):
+            pieces = []
+            for pid in look["ids"]:
+                row = db.product(pid)
+                if row is not None:
+                    pieces.append({**score_row(row, shares), "active": bool(row["active"])})
+            mark_saved(pieces)
+            live = [d for d in pieces if d["in_stock"] and d["active"]]
+            out.append({**look, "pieces": pieces, "total": round(sum(d["price"] for d in live), 2),
+                        "gone": len(look["ids"]) - len(live)})
+        return out
+
+    @app.post("/api/foryou/saved")
+    def foryou_save(body: SavedLook) -> list[dict]:
+        if any(db.product(pid) is None for pid in body.ids):
+            raise HTTPException(404, "No such product")
+        return foryou.save_look(db, body.title, body.why, body.ids)
+
+    @app.delete("/api/foryou/saved/{look_id:path}", status_code=204)
+    def foryou_unsave(look_id: str) -> None:
+        foryou.unsave_look(db, look_id)
 
     @app.get("/api/extra")
     def extra_search(q: str = Query(min_length=2, max_length=120)) -> dict:

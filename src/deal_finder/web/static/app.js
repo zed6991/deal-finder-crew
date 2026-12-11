@@ -1,6 +1,7 @@
 // Deal Finder front end. No framework: a hash router, a tiny element
 // builder, and views rendered from the JSON API.
 
+import { foryouView } from "./foryou.js";
 import { insightsView } from "./insights.js";
 import {
   $, el, icon, safeUrl, money, ago, sized, api, local, toast,
@@ -925,6 +926,7 @@ async function route() {
   closeSheet();
   const [path, qs] = location.hash.slice(2).split("?");
   const params = new URLSearchParams(qs || "");
+  if (path === "foryou") return foryouView({ page, show, dealCard, openProduct, refreshStatus, status: () => status });
   if (path === "outfit") return outfitView();
   if (path === "saved") return savedView();
   if (path === "insights" || path === "analytics") {
