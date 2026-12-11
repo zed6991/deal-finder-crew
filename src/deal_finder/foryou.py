@@ -37,7 +37,9 @@ class Profile(BaseModel):
 
     def clean(self) -> Profile:
         """Drop anything outside the vocabulary, keeping the order you chose."""
-        keep = lambda xs, ok: list(dict.fromkeys(x for x in xs if x in ok))  # noqa: E731
+        def keep(xs, ok):
+            return list(dict.fromkeys(x for x in xs if x in ok))
+
         return self.model_copy(update={
             "aesthetics": keep(self.aesthetics, AESTHETICS),
             "occasions": keep(self.occasions, OCCASIONS),
@@ -99,7 +101,7 @@ def _why(profile: Profile, look: dict, sized: bool) -> str:
                if any(re.search(rf"\b{c}\b", f"{p.get('colour') or ''} {p['title']}".lower()) for p in picks)]
     parts = [f"In {' and '.join(matched[:2])}" if matched else f"{len(picks)} pieces"]
     over = look["total"] - profile.budget
-    parts.append(f"under your {'${:,.0f}'.format(profile.budget)}" if over <= 0 else f"{'${:,.0f}'.format(over)} over budget")
+    parts.append(f"under your ${profile.budget:,.0f}" if over <= 0 else f"${over:,.0f} over budget")
     if sized:
         parts.append("all in your sizes")
     return ", ".join(parts)

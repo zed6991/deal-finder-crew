@@ -23,7 +23,7 @@ from pydantic import BaseModel, Field
 
 from deal_finder.db import DB
 from deal_finder.deals import Filters, search
-from deal_finder.normalize import CATEGORIES, _RULES_RE
+from deal_finder.normalize import _RULES_RE, CATEGORIES
 from deal_finder.style import AESTHETICS, OCCASIONS, formality_range
 
 Category = Literal[
