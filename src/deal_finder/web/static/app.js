@@ -15,23 +15,39 @@ const view = $("#view");
 let status = { stores: [], categories: [], settings: { sizes: {} }, size_groups: {}, aesthetics: {}, occasions: {} };
 let poll = null;
 
-// Shops refresh one request at a time, driven from the page, so each request
-// stays well inside a hosted function's time limit.
-const updater = { running: false, done: 0, total: 0, current: null };
+// Each shop refreshes in its own request, so every request stays well inside
+// a hosted function's time limit. Several shops run at once (each shop's own
+// pages are still read one at a time), biggest first, so the slowest shop
+// starts early instead of finishing last.
+const PARALLEL_SHOPS = 4;
+const updater = { running: false, done: 0, total: 0, current: new Set() };
 const isSyncing = () => status.syncing || updater.running;
 
 async function updateShops(keys, { rerender = false } = {}) {
   if (updater.running || !keys.length) return null;
-  Object.assign(updater, { running: true, done: 0, total: keys.length });
+  const size = (k) => status.stores.find((s) => s.key === k)?.products || 0;
+  const queue = [...keys].sort((a, b) => size(b) - size(a));
+  Object.assign(updater, { running: true, done: 0, total: queue.length, current: new Set() });
   let failed = 0;
-  for (const key of keys) {
-    updater.current = key;
+  const redraw = () => {
     drawRefreshControls();
     if (location.hash.startsWith("#/stores")) storesView();
-    try { await api(`/sync/${encodeURIComponent(key)}`, { method: "POST" }); } catch { failed++; /* shown in Stores */ }
-    updater.done++;
+  };
+  async function worker() {
+    for (let key = queue.shift(); key; key = queue.shift()) {
+      updater.current.add(key);
+      redraw();
+      try {
+        const r = await api(`/sync/${encodeURIComponent(key)}`, { method: "POST" });
+        if (r?.error) failed++;
+      } catch { failed++; /* shown in Stores */ }
+      updater.current.delete(key);
+      updater.done++;
+      redraw();
+    }
   }
-  Object.assign(updater, { running: false, current: null });
+  await Promise.all(Array.from({ length: Math.min(PARALLEL_SHOPS, queue.length) }, worker));
+  Object.assign(updater, { running: false, current: new Set() });
   const wasEmpty = status.empty;
   await refreshStatus();
   if (rerender || wasEmpty || location.hash.startsWith("#/stores")) route();
@@ -50,8 +66,9 @@ const lastUpdated = () => status.stores.map((s) => s.synced_at).filter(Boolean).
 
 function refreshLabel() {
   if (updater.running) {
-    const name = status.stores.find((s) => s.key === updater.current)?.name || "shops";
-    return `Checking ${name} · ${updater.done + 1} of ${updater.total}`;
+    const names = status.stores.filter((s) => updater.current.has(s.key)).map((s) => s.name);
+    const now = names.length === 1 ? names[0] : `${names.length} shops`;
+    return `Checking ${now} · ${updater.done} of ${updater.total} done`;
   }
   if (status.syncing) return "Checking shops…";
   return `Updated ${ago(lastUpdated())}`;
@@ -885,7 +902,7 @@ function storesView() {
     el("div", { class: "group-label", text: `Catalogues · free` }),
     el("div", { class: "group" }, feeds.map((s) =>
       el("div", { class: "row" },
-        s.syncing || updater.current === s.key ? el("span", { class: "spinner" }) : el("span", { class: `store-dot${s.ok === false ? " bad" : s.ok == null ? " never" : ""}` }),
+        s.syncing || updater.current.has(s.key) ? el("span", { class: "spinner" }) : el("span", { class: `store-dot${s.ok === false ? " bad" : s.ok == null ? " never" : ""}` }),
         el("div", { class: "grow" },
           el("span", { text: s.name }),
           el("span", { class: "sub", text: s.ok === false ? `Couldn’t update: ${s.error || "unknown error"}`

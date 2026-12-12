@@ -96,7 +96,7 @@ uv run deal_finder
 ```
 
 Open <http://127.0.0.1:8000> and tap **Refresh Deals** to download every
-catalogue, which takes about two minutes. Shops only update when you tap it
+catalogue, which takes under a minute. Shops only update when you tap it
 (or **Stores → Update Now**); nothing refreshes on a schedule.
 
 Keys are optional. Copy `.env.example` to `.env` to add them:
@@ -132,7 +132,7 @@ Vercel's free Hobby plan and Neon's free Postgres plan.
 4. **Redeploy** (Deployments → ⋯ → Redeploy) so the variables take effect.
 
 Open the site, sign in and tap **Refresh Deals**. It downloads every catalogue,
-shop by shop, in about two minutes; you can browse as each shop arrives.
+four shops at a time, in about a minute; you can browse as each shop arrives.
 Prices only update when you tap it again: there is no scheduled refresh.
 
 To try hosted mode locally: `VERCEL=1 APP_PASSWORD=… DATABASE_URL=postgresql://… uv run uvicorn app:app`.
@@ -142,7 +142,7 @@ To try hosted mode locally: `VERCEL=1 APP_PASSWORD=… DATABASE_URL=postgresql:/
 * **Deals**: leads with the day's single best deal, then everything else,
   loading more as you scroll. Each item appears once, with its other colours
   on sale listed on the card and shown as swatches in its details.
-  **Refresh Deals** checks every shop for new prices, one shop at a time.
+  **Refresh Deals** checks every shop for new prices, four shops at a time.
   Search (press `/` to jump to it) and the category chips stay pinned while
   you scroll. One-tap chips cover 50%+ off, under $100, your sizes, premium
   shops and natural fibres; **Filters** adds discount, price range, fabric,
@@ -223,4 +223,5 @@ TEST_DATABASE_URL=postgresql://localhost/test uv run pytest   # also run every d
 The tests cover categories, fabric rules, menswear filtering, price tracking,
 scoring, sizes, search, style labels and their daily cap, outfits and how
 looks vary and avoid clashes, the Claude calls (with fake clients), paid
-search limits, sign-in and the API. None of them use the network.
+search limits, sign-in and the API. None of them use the network. GitHub
+runs them on SQLite and Postgres for every push (`.github/workflows/tests.yml`).

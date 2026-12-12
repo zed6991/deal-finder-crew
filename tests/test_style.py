@@ -141,3 +141,25 @@ def test_no_key_no_calls(db):
     seed(db)
     assert style.label_new(db)["labelled"] == 0
     assert not style.available()
+
+
+def test_label_cap_holds_when_servers_claim_at_once(db, monkeypatch, tmp_path):
+    """Shops refresh in parallel, possibly on separate servers: the cap must hold."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from deal_finder import style
+    from deal_finder.db import DB
+
+    from .conftest import PG_URL
+
+    monkeypatch.setattr(style, "LABEL_CAP", 50)
+    if db.kind == "postgres":
+        servers = [db, DB(url=PG_URL)]
+    else:  # two connections to one file stand in for two servers
+        servers = [DB(tmp_path / "shared.db"), DB(tmp_path / "shared.db")]
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        granted = list(pool.map(lambda i: style._reserve(servers[i % 2], 7), range(40)))
+    assert sum(granted) == 50
+    assert style.used_today(servers[0]) == 50
+    assert style._reserve(servers[1], 5) == 0

@@ -13,7 +13,6 @@ import json
 import logging
 import os
 import re
-import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
@@ -244,22 +243,23 @@ def available() -> bool:
     return bool(os.environ.get("OPENROUTER_API_KEY"))
 
 
-_quota = threading.Lock()
 
 
 def used_today(db: DB) -> int:
-    return db.get(f"label-count:{date.today()}", 0)
+    # Claims refused at the cap still count up, so never report past the cap.
+    return min(db.get(f"label-count:{date.today()}", 0), LABEL_CAP)
 
 
 def _reserve(db: DB, n: int) -> int:
-    """Claim up to n of today's labels before calling the model, so shops
-    labelling at the same time cannot overshoot the cap together."""
-    with _quota:
-        used = used_today(db)
-        granted = max(0, min(n, LABEL_CAP - used))
-        if granted:
-            db.put(f"label-count:{date.today()}", used + granted)
-        return granted
+    """Claim up to n of today's labels before calling the model.
+
+    The count goes up in one database statement, so shops labelling at the
+    same time, even on separate servers, cannot overshoot the cap together.
+    """
+    if n <= 0:
+        return 0
+    total = db.add(f"label-count:{date.today()}", n)
+    return max(0, min(n, LABEL_CAP - (total - n)))
 
 
 def counts(db: DB) -> dict:

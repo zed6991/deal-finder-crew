@@ -309,3 +309,21 @@ class DB:
 
     def put(self, key: str, value) -> None:
         self._write([(_upsert("kv", ["key", "value", "at"], "key"), (key, json.dumps(value), now()))])
+
+    def add(self, key: str, n: int) -> int:
+        """Add n to a whole-number setting in one statement and return the new total.
+
+        One statement means two servers adding at once cannot lose an update,
+        which a read followed by a write could.
+        """
+        sql = (
+            "INSERT INTO kv (key, value, at) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET "
+            "value = CAST(CAST(kv.value AS INTEGER) + ? AS TEXT), at = excluded.at RETURNING value"
+        )
+
+        def run():
+            row = self.conn.execute(self._sql(sql), (key, str(n), now(), n)).fetchone()
+            self.conn.commit()
+            return int(row["value"])
+
+        return self._retrying(run)
