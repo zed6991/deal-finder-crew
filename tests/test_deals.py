@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from deal_finder.deals import Filters, mix_stores, score_row, search, size_matches
+from deal_finder.deals import Filters, family, mix_stores, score_row, search, size_matches
 from deal_finder.normalize import from_shopify
 from deal_finder.stores import BY_KEY
 
@@ -72,6 +72,9 @@ def test_search_filters(db):
     assert titles(Filters(categories=["Trousers"], my_sizes=True), {"bottoms": "32"}) == []
     assert titles(Filters(categories=["Trousers"], my_sizes=True), {"bottoms": "32, 34"}) == ["Stone Chino"]
     assert "Sold Out Crew" not in titles(Filters())
+    assert set(titles(Filters(min_price=90))) == {"Navy Merino Crew", "Grey Crew"}
+    assert titles(Filters(min_price=90, max_price=95)) == []
+    assert titles(Filters(max_price=90)) == ["Stone Chino"]
 
 
 @pytest.mark.parametrize(("wanted", "available", "ok"), [
@@ -93,3 +96,31 @@ def test_mix_stores_interleaves_but_keeps_order_within_a_store():
     mixed = mix_stores(items)
     assert [d["store"] for d in mixed[:4]].count("b") == 1
     assert [d["score"] for d in mixed if d["store"] == "a"] == [90, 89, 88, 87, 86]
+
+
+def test_colours_of_one_item_share_a_card(db):
+    load(db, "mjbale", [
+        raw("overshirt-blk", "Afield Overshirt", 45, 120, ptype="Shirts", colour="Washed Black"),
+        raw("overshirt-wht", "Afield Overshirt", 45, 120, ptype="Shirts", colour="Winter White"),
+        raw("derby-blk", "Derby Shoe Black", 99, 200, ptype="Shoes", colour="Black"),
+        raw("derby-tan", "Derby Shoe Tan", 120, 200, ptype="Shoes", colour="Tan"),
+        raw("tee", "Pocket Tee", 20, 40, ptype="T-shirts"),
+    ])
+    grouped = search(db, Filters(group_colours=True))
+    assert grouped["total"] == 3
+    by_title = {d["title"]: d for d in grouped["items"]}
+    shirt = by_title["Afield Overshirt"]
+    assert {c["colour"] for c in shirt["colours"]} == {"Washed Black", "Winter White"}
+    assert shirt["colours"][0]["id"] == shirt["id"]  # the card's own colour comes first
+    # The better deal leads; the other colour rides along.
+    assert by_title["Derby Shoe Black"]["colours"][1]["colour"] == "Tan"
+    assert len(by_title["Pocket Tee"]["colours"]) == 1
+    # Outfits and the command line still see every colour.
+    assert search(db, Filters())["total"] == 5
+
+
+def test_family_ignores_a_trailing_colour():
+    assert family({"store": "calibre", "title": "Event Derby Shoes Black", "colour": "Black"}) == \
+        family({"store": "calibre", "title": "Event Derby Shoes  Tan", "colour": "tan"})
+    assert family({"store": "a", "title": "Navy Blazer", "colour": "Navy"}) != \
+        family({"store": "b", "title": "Navy Blazer", "colour": "Navy"})
