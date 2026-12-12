@@ -1,4 +1,4 @@
-"""A single shared password for the hosted app, and the cron secret.
+"""A single shared password for the hosted app.
 
 The password lives in APP_PASSWORD. Signing in sets a signed cookie that lasts
 90 days; changing the password signs everyone out.
@@ -71,9 +71,3 @@ def set_cookie(response) -> None:
         COOKIE, token(), max_age=LIFETIME, httponly=True, samesite="lax",
         secure=ON_VERCEL, path="/",
     )
-
-
-def cron_ok(header: str | None) -> bool:
-    """Vercel sends `Authorization: Bearer $CRON_SECRET` with each cron call."""
-    secret = os.environ.get("CRON_SECRET", "")
-    return bool(secret) and hmac.compare_digest((header or "").encode(), f"Bearer {secret}".encode())

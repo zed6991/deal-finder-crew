@@ -21,7 +21,7 @@ def client(db, monkeypatch):
         raw("chino", "Stone Chino", 80, 160, ptype="Trousers", sizes=("30", "32")),
     ]])
     syncer = Syncer(db, fetch=lambda store: [])
-    return TestClient(create_app(db, syncer, auto_sync=False))
+    return TestClient(create_app(db, syncer))
 
 
 def test_serves_the_app(client):

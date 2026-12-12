@@ -28,7 +28,7 @@ CATALOGUE = [
 def client(db, monkeypatch):
     monkeypatch.delenv("APP_PASSWORD", raising=False)
     db.record("mjbale", [p for p in (from_shopify(BY_KEY["mjbale"], r) for r in CATALOGUE) if p])
-    return TestClient(create_app(db, Syncer(db, fetch=lambda store: []), auto_sync=False))
+    return TestClient(create_app(db, Syncer(db, fetch=lambda store: [])))
 
 
 def titles(look):

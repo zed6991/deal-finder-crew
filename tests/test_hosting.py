@@ -1,6 +1,5 @@
-"""Sign-in, cron and the serverless-friendly sync path."""
+"""Sign-in and the serverless-friendly sync path."""
 
-import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -20,14 +19,14 @@ def fetch(store):
 
 @pytest.fixture
 def make(db, monkeypatch):
-    for var in ("APP_PASSWORD", "CRON_SECRET", "SERPER_API_KEY"):
+    for var in ("APP_PASSWORD", "SERPER_API_KEY"):
         monkeypatch.delenv(var, raising=False)
     db.record("mjbale", [from_shopify(BY_KEY["mjbale"], raw("coat", "Wool Coat", 300, 700, ptype="Outerwear"))])
 
     def build(**env):
         for k, v in env.items():
             monkeypatch.setenv(k, v)
-        return TestClient(create_app(db, Syncer(db, fetch), auto_sync=False))
+        return TestClient(create_app(db, Syncer(db, fetch)))
 
     return build
 
@@ -80,39 +79,6 @@ def test_tokens_expire_and_resist_tampering(monkeypatch):
     expires, sig = t.split(".")
     assert not auth.valid(f"{int(expires) + 999}.{sig}", now=1001)
     assert not auth.valid("garbage", now=1001) and not auth.valid(None)
-
-
-def test_cron_needs_the_secret(make):
-    c = make(APP_PASSWORD="pw", CRON_SECRET="s3cret-cron-value")
-    assert c.get("/api/cron/sync").status_code == 401
-    assert c.get("/api/cron/sync", headers={"Authorization": "Bearer wrong"}).status_code == 401
-    r = c.get("/api/cron/sync", headers={"Authorization": "Bearer s3cret-cron-value"})
-    assert r.status_code == 200
-    body = r.json()
-    assert "mjbale" not in body["synced"]  # synced moments ago, so not stale
-    assert "gazman" in body["synced"] and "error" not in body["synced"]["gazman"]
-    assert body["skipped"] == []
-
-
-def test_cron_refuses_when_no_secret_set(make):
-    c = make()
-    assert c.get("/api/cron/sync", headers={"Authorization": "Bearer "}).status_code == 401
-
-
-def test_sync_until_stops_at_the_deadline(db):
-    stores = [BY_KEY["mjbale"], BY_KEY["gazman"], BY_KEY["oxford"]]
-    calls = []
-
-    def slow(store):
-        calls.append(store.key)
-        return fetch(store)
-
-    s = Syncer(db, slow)
-    out = s.sync_until(time.monotonic() - 1, stores)
-    assert out["synced"] == {} and len(out["skipped"]) == 3
-    out = s.sync_until(time.monotonic() + 60, stores)
-    assert set(out["synced"]) == {"mjbale", "gazman", "oxford"}
-    assert s.sync_until(time.monotonic() + 60, stores) == {"synced": {}, "skipped": []}  # all fresh now
 
 
 def test_catalogue_cache_refreshes_after_a_sync(db):

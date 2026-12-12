@@ -851,7 +851,7 @@ async function savedView() {
       : !d.active ? el("div", { class: "reason", text: "No longer listed" }) : null,
   }));
   show(page("Saved", {},
-    el("p", { class: "subtitle", text: down.length ? `${down.length} of ${items.length} have dropped in price since you saved them.` : `${items.length} saved. We check prices every 12 hours.` }),
+    el("p", { class: "subtitle", text: down.length ? `${down.length} of ${items.length} have dropped in price since you saved them.` : `${items.length} saved. Prices update when you tap Refresh Deals.` }),
     el("div", { class: "grid" }, cards)));
 }
 
@@ -948,9 +948,4 @@ window.addEventListener("hashchange", route);
   $("#side-refresh").replaceChildren(refreshControl({ compact: true }));
   if (!location.hash) history.replaceState(null, "", "#/deals");
   route();
-  // Hosted: nothing runs between visits except the daily cron, so opening the
-  // app refreshes any shop older than 12 hours. Locally the server does this.
-  if (status.hosted && !status.syncing) {
-    updateShops(status.stores.filter((s) => s.kind !== "search" && s.stale).map((s) => s.key));
-  }
 })();

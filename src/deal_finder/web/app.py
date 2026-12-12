@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import time
 from datetime import timedelta
 from pathlib import Path
@@ -22,9 +21,7 @@ from deal_finder.sync import Syncer
 
 STATIC = Path(__file__).parent / "static"
 DEFAULT_SETTINGS = {"sizes": {g: "" for g in SIZE_GROUPS}}
-# Leave headroom under Vercel's 300 s function limit.
-CRON_BUDGET = float(os.environ.get("DEAL_FINDER_CRON_BUDGET", "240"))
-OPEN_PATHS = ("/login", "/api/login", "/static/", "/api/cron/", "/favicon.ico")
+OPEN_PATHS = ("/login", "/api/login", "/static/", "/favicon.ico")
 
 
 class SavedLook(BaseModel):
@@ -64,14 +61,11 @@ class Login(BaseModel):
     password: str = Field(max_length=200)
 
 
-def create_app(db: DB | None = None, syncer: Syncer | None = None, auto_sync: bool | None = None) -> FastAPI:
+def create_app(db: DB | None = None, syncer: Syncer | None = None) -> FastAPI:
     db = db or DB()
     syncer = syncer or Syncer(db)
     app = FastAPI(title="Deal Finder", docs_url=None if ON_VERCEL else "/api/docs", redoc_url=None)
-    # Serverless functions freeze between requests, so no background loop there;
-    # the daily cron and the page itself keep shops fresh instead.
-    if auto_sync if auto_sync is not None else not ON_VERCEL:
-        syncer.keep_fresh()
+    # Shops refresh only when you ask (Refresh Deals), never on a schedule.
 
     @app.middleware("http")
     async def require_login(request: Request, call_next):
@@ -171,17 +165,6 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None, auto_sync: bo
         if s is None or s.kind == "search":
             raise HTTPException(404, "No such shop")
         return syncer.sync_store(s)
-
-    @app.get("/api/cron/sync")
-    def cron_sync(request: Request) -> dict:
-        """Vercel Cron: refresh stale shops until the time budget runs out."""
-        if not auth.cron_ok(request.headers.get("authorization")):
-            raise HTTPException(401, "Unauthorized")
-        deadline = time.monotonic() + CRON_BUDGET
-        result = syncer.sync_until(deadline)
-        # Spare time labels anything a shop's own sync ran out of time for.
-        result["labels"] = style.label_new(db, budget_s=max(0, deadline - time.monotonic()))
-        return result
 
     # ── Deals ─────────────────────────────────────────────────
 

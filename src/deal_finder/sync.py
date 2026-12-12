@@ -27,7 +27,7 @@ PAGE_SIZE = 250
 MAX_PAGES = 40
 STALE_AFTER = timedelta(hours=12)
 # Seconds of model labelling after each shop, when a key is set. Hosted, one
-# shop syncs per request under a 300 s limit, so leave the rest to the cron.
+# shop syncs per request under a 300 s limit; the rules cover anything left.
 LABEL_BUDGET = 30 if ON_VERCEL else 60
 
 
@@ -119,31 +119,3 @@ class Syncer:
                 return dict(zip((s.key for s in stores), pool.map(self.sync_store, stores)))
         finally:
             self._lock.release()
-
-    def sync_until(self, deadline: float, stores: list[Store] | None = None) -> dict:
-        """Refresh stale shops one at a time, oldest first, until the deadline.
-
-        Used by the hosted daily cron, where a request has a time limit.
-        Shops left over are picked up by the next run or by the page.
-        """
-        done = self.db.syncs()
-        queue = sorted(self.stale(stores or FEEDS), key=lambda s: (done.get(s.key) or {}).get("at") or "")
-        results, skipped = {}, []
-        for i, store in enumerate(queue):
-            if time.monotonic() > deadline:
-                skipped = [s.key for s in queue[i:]]
-                break
-            results[store.key] = self.sync_store(store)
-        return {"synced": results, "skipped": skipped}
-
-    def keep_fresh(self, every: timedelta = timedelta(hours=1)) -> None:
-        """Background loop: sync whatever has gone stale."""
-
-        def loop() -> None:
-            while True:
-                stale = self.stale()
-                if stale:
-                    self.sync(stale)
-                time.sleep(every.total_seconds())
-
-        threading.Thread(target=loop, daemon=True, name="keep-fresh").start()

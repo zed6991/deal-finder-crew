@@ -95,9 +95,9 @@ uv sync
 uv run deal_finder
 ```
 
-Open <http://127.0.0.1:8000>. The first start downloads every catalogue,
-which takes about two minutes. After that, shops refresh every 12 hours while
-the app runs, and **Refresh Deals** (or **Stores → Update Now**) refreshes them on demand.
+Open <http://127.0.0.1:8000> and tap **Refresh Deals** to download every
+catalogue, which takes about two minutes. Shops only update when you tap it
+(or **Stores → Update Now**); nothing refreshes on a schedule.
 
 Keys are optional. Copy `.env.example` to `.env` to add them:
 
@@ -115,30 +115,25 @@ Keys are optional. Copy `.env.example` to `.env` to add them:
 ## Host it on Vercel
 
 The repo deploys to Vercel as-is (`app.py` is the entrypoint; `vercel.json`
-sets the Sydney region, a 5-minute limit and a daily refresh). All of it fits
+sets the Sydney region and a 5-minute limit). All of it fits
 Vercel's free Hobby plan and Neon's free Postgres plan.
 
 1. **Import the repo.** In Vercel choose **Add New → Project**, pick
    `deal-finder-crew` and deploy. Or use
-   [this link](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fzed6991%2Fdeal-finder-crew&env=APP_PASSWORD,CRON_SECRET&envDescription=APP_PASSWORD%20is%20your%20sign-in%20password.%20CRON_SECRET%20is%20any%20long%20random%20string.).
+   [this link](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fzed6991%2Fdeal-finder-crew&env=APP_PASSWORD&envDescription=APP_PASSWORD%20is%20your%20sign-in%20password.).
 2. **Add a database.** In the project open **Storage → Create Database → Neon**
    (Postgres, free) and pick the Sydney region. Vercel adds `DATABASE_URL` for you.
-3. **Set two environment variables** under **Settings → Environment Variables**:
+3. **Set an environment variable** under **Settings → Environment Variables**:
    * `APP_PASSWORD`: the password for signing in. The hosted app is on the open
      internet, so it will not start without one.
-   * `CRON_SECRET`: any random string of 16+ characters. Vercel sends it with
-     the daily refresh so nobody else can trigger it.
    * Optional: `OPENROUTER_API_KEY` (brief reading and style labels),
      `ANTHROPIC_API_KEY`, `SERPER_API_KEY`, as for running locally. Labels are
      stored in Postgres, so each product is only paid for once.
 4. **Redeploy** (Deployments → ⋯ → Redeploy) so the variables take effect.
 
-Open the site and sign in. The first visit downloads every catalogue, shop by
-shop, which takes about two minutes; you can browse as each shop arrives.
-
-How it stays fresh: on the Hobby plan Vercel runs the refresh job once a day
-(between 3 and 4 am Sydney time). Opening the app also refreshes any shop more
-than 12 hours old. **Refresh Deals** refreshes everything on demand.
+Open the site, sign in and tap **Refresh Deals**. It downloads every catalogue,
+shop by shop, in about two minutes; you can browse as each shop arrives.
+Prices only update when you tap it again: there is no scheduled refresh.
 
 To try hosted mode locally: `VERCEL=1 APP_PASSWORD=… DATABASE_URL=postgresql://… uv run uvicorn app:app`.
 
@@ -204,7 +199,7 @@ src/deal_finder/
 ├── sync.py        downloads catalogues politely (paged, retried, throttled)
 ├── normalize.py   raw product → category, fabric, colour, sizes, price, was price
 ├── db.py          SQLite or Postgres: products, price history, saved items, settings
-├── auth.py        the hosted app's password and the cron secret
+├── auth.py        the hosted app's password
 ├── deals.py       deal score, search and filters, shop mixing
 ├── analytics.py   market-wide numbers for the Insights page
 ├── style.py       style labels: looks, occasions, formality (free rules; optional model)
@@ -228,4 +223,4 @@ TEST_DATABASE_URL=postgresql://localhost/test uv run pytest   # also run every d
 The tests cover categories, fabric rules, menswear filtering, price tracking,
 scoring, sizes, search, style labels and their daily cap, outfits and how
 looks vary and avoid clashes, the Claude calls (with fake clients), paid
-search limits, sign-in, the cron job and the API. None of them use the network.
+search limits, sign-in and the API. None of them use the network.
