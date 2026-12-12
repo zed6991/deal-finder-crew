@@ -129,3 +129,22 @@ def test_unchanged_products_are_not_rewritten(db):
     row = db.product("mjbale:knit")
     assert row["last_seen"] == "2026-01-02T00:00:00+00:00" and row["first_seen"] == "2026-01-01T00:00:00+00:00"
     assert len(db.history("mjbale:knit")) == 1
+
+
+def test_recovers_when_postgres_drops_the_connection(db):
+    """Neon closes idle connections; the next query must reconnect, not fail."""
+    if db.kind != "postgres":
+        pytest.skip("Postgres only")
+    import psycopg
+
+    from .conftest import PG_URL
+
+    pid = db.conn.info.backend_pid
+    with psycopg.connect(PG_URL, autocommit=True) as admin:
+        admin.execute("SELECT pg_terminate_backend(%s)", (pid,))
+    assert db.syncs() == {}  # read reconnects
+
+    with psycopg.connect(PG_URL, autocommit=True) as admin:
+        admin.execute("SELECT pg_terminate_backend(%s)", (db.conn.info.backend_pid,))
+    db.put("settings", {"sizes": {"tops": "M"}})  # write reconnects
+    assert db.get("settings") == {"sizes": {"tops": "M"}}

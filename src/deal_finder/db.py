@@ -124,19 +124,43 @@ class DB:
         if self.kind == "postgres" and (self.conn.closed or self.conn.broken):
             self._connect_pg()
 
-    def query(self, sql: str, args: tuple | list = ()) -> list[dict]:
+    def _retrying(self, run):
+        """Run `run()`, reconnecting once if Postgres dropped the connection.
+
+        Hosted databases such as Neon close idle connections, and psycopg only
+        notices when the next statement fails. A failed statement changed
+        nothing (its transaction is rolled back), so running it again is safe.
+        """
         with self.lock:
             self._ensure()
+            if self.kind != "postgres":
+                return run()
+            import psycopg
+
+            try:
+                return run()
+            except psycopg.OperationalError:
+                try:
+                    self.conn.close()
+                except Exception:
+                    pass
+                self._connect_pg()
+                return run()
+
+    def query(self, sql: str, args: tuple | list = ()) -> list[dict]:
+        def run():
             rows = self.conn.execute(self._sql(sql), args).fetchall()
             if self.kind == "postgres":
                 self.conn.commit()
                 return rows
             return [dict(r) for r in rows]
 
+        return self._retrying(run)
+
     def _write(self, steps: list[tuple[str, list | tuple]]) -> None:
         """Run statements in one transaction. A list of tuples means executemany."""
-        with self.lock:
-            self._ensure()
+
+        def run():
             if self.kind == "postgres":
                 with self.conn.transaction(), self.conn.cursor() as cur:
                     for sql, args in steps:
@@ -152,6 +176,8 @@ class DB:
                             self.conn.executemany(sql, args)
                         else:
                             self.conn.execute(sql, args)
+
+        self._retrying(run)
 
     # ── Catalogue ─────────────────────────────────────────────
 
