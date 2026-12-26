@@ -31,14 +31,14 @@ One reader, `details.py`, takes a product's page (or Shopify's `.js`) and return
 
 Fewest pieces, most outfits: choose tops, trousers, layers and shoes that all go together within a budget, counting what the person already owns.
 
-- [ ] The total never passes the budget, and every outfit shown is made of chosen or owned pieces (unit tests)
-- [ ] Marking a piece as owned removes it from the shopping list and keeps it in outfits (unit test)
-- [ ] The page works end to end without a paid call (end-to-end test)
+- [x] The total never passes the budget, and every outfit shown is made of chosen or owned pieces (unit tests)
+- [x] Marking a piece as owned removes it from the shopping list and keeps it in outfits (unit test)
+- [x] The page works end to end without a paid call (end-to-end test)
 
 ## Phase 5: match a photo
 
 Upload an outfit photo; one paid Claude call reads the pieces, and the free outfit builder finds them. Off without a key, capped per day, cached per photo, and shown as paid. The photo is sent to the model and never stored.
 
-- [ ] A fake client's reading becomes one slot per piece, with its colour (unit test)
-- [ ] The same photo twice makes one call; the daily cap stops further calls (unit tests)
-- [ ] Without a key the page says how to turn it on (end-to-end test)
+- [x] A fake client's reading becomes one slot per piece, with its colour (unit test)
+- [x] The same photo twice makes one call; the daily cap stops further calls (unit tests)
+- [x] Without a key the page says how to turn it on (end-to-end test)

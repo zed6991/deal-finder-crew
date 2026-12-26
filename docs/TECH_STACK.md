@@ -19,4 +19,4 @@
 - One product's own page is read in `details.py`: Shopify's `.js`, or the structured data (`ld+json`) at THE ICONIC and David Jones.
 - Scoring is in `deals.py`. Keep the README's scoring table in step with it.
 - Style labels are in `style.py`: free rules for every product, optional model labels stored in the `styles` table. Keep the vocabulary (`AESTHETICS`, `OCCASIONS`) in step with the README, and bump `LABEL_VERSION` when it changes.
-- Claude calls are in `stylist.py` and `style.py`.
+- Claude calls are in `stylist.py` (`photo.py` uses its `ask`) and `style.py`.

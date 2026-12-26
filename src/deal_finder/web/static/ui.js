@@ -105,6 +105,21 @@ export function segmented(name, options, value, onchange, cls = "") {
   return node;
 }
 
+// Pick one, or none: tapping the chosen chip again clears it.
+export function choiceChips(options, value, onpick) {
+  let current = value;
+  const chips = Object.entries(options).map(([key, label]) => {
+    const chip = el("button", { type: "button", class: "chip", "aria-pressed": String(key === current), text: label });
+    chip.addEventListener("click", () => {
+      current = current === key ? "" : key;
+      chips.forEach((c, i) => c.setAttribute("aria-pressed", String(Object.keys(options)[i] === current)));
+      onpick(current);
+    });
+    return chip;
+  });
+  return el("div", { class: "chips" }, chips);
+}
+
 export function toggle(checked, onchange, label) {
   const input = el("input", { type: "checkbox", role: "switch", "aria-label": label, checked });
   input.addEventListener("change", () => onchange(input.checked));

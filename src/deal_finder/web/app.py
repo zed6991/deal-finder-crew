@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from datetime import timedelta
 from pathlib import Path
@@ -12,12 +13,14 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 
-from deal_finder import analytics, auth, brands, details, extra, foryou, style, stylist
+from deal_finder import analytics, auth, brands, details, extra, foryou, photo, style, stylist, wardrobe
 from deal_finder.db import DB, ON_VERCEL
 from deal_finder.deals import SIZE_GROUPS, Filters, sale_shares, score_row, search
 from deal_finder.normalize import CATEGORIES
 from deal_finder.stores import BY_KEY, SEARCHED, STORES
 from deal_finder.sync import Syncer
+
+log = logging.getLogger(__name__)
 
 STATIC = Path(__file__).parent / "static"
 DEFAULT_SETTINGS = {"sizes": {g: "" for g in SIZE_GROUPS}}
@@ -48,18 +51,37 @@ class BrandRank(BaseModel):
     tier: Tier
 
 
-class OutfitRequest(BaseModel):
-    brief: str = Field("", max_length=400)
-    aesthetic: Look = ""
-    occasion: Occasion = ""
+class OutfitOptions(BaseModel):
     budget: float = Field(gt=0, le=20_000)
-    use_ai: bool = False
     my_sizes: bool = True
     premium_only: bool = False
     min_tier: Tier = ""
     fabric: Literal["any", "natural", "stretch"] = "any"
     include_storewide: bool = True
     stores: list[str] = Field(default_factory=list)
+
+
+class PhotoRequest(OutfitOptions):
+    image: str = Field(max_length=4_200_000)  # base64 JPEG
+
+
+class WardrobeRequest(BaseModel):
+    budget: float = Field(gt=0, le=20_000)
+    pieces: int = Field(8, ge=3, le=12)
+    aesthetic: Look = ""
+    my_sizes: bool = True
+    min_tier: Tier = ""
+
+
+class OwnedPiece(BaseModel):
+    text: str = Field(min_length=2, max_length=60)
+
+
+class OutfitRequest(OutfitOptions):
+    brief: str = Field("", max_length=400)
+    aesthetic: Look = ""
+    occasion: Occasion = ""
+    use_ai: bool = False
 
     @model_validator(mode="after")
     def wants_something(self):
@@ -173,6 +195,7 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None, page_get: det
                 "used_today": style.used_today(db),
                 "cap": style.LABEL_CAP,
             },
+            "photos": {"used_today": photo.used_today(db), "cap": photo.DAILY_CAP},
             "extra": extra.available(),
             "extra_used_today": extra.used_today(db),
             "extra_cap": extra.DAILY_CAP,
@@ -328,11 +351,7 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None, page_get: det
         db.put("settings", {"sizes": sizes})
         return settings()
 
-    @app.post("/api/outfit")
-    def outfit(body: OutfitRequest) -> dict:
-        plan = stylist.plan_for(
-            body.brief, db, use_ai=body.use_ai, aesthetic=body.aesthetic or None, occasion=body.occasion or None
-        )
+    def fill_outfit(plan: stylist.Plan, body: OutfitOptions) -> dict:
         base = Filters(
             stores=body.stores,
             fabric=body.fabric,
@@ -349,6 +368,64 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None, page_get: det
             if d:
                 d["saved"] = d["id"] in saved
         return result
+
+    @app.post("/api/outfit")
+    def outfit(body: OutfitRequest) -> dict:
+        plan = stylist.plan_for(
+            body.brief, db, use_ai=body.use_ai, aesthetic=body.aesthetic or None, occasion=body.occasion or None
+        )
+        return fill_outfit(plan, body)
+
+    @app.post("/api/photo")
+    def match_photo(body: PhotoRequest) -> dict:
+        """One paid call reads the photo; filling the outfit is free."""
+        try:
+            plan = photo.read(db, body.image)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+        except Exception:
+            log.warning("reading a photo failed", exc_info=True)
+            raise HTTPException(502, "The photo could not be read. Try again in a minute.") from None
+        return fill_outfit(plan, body)
+
+    # ── Wardrobe ──────────────────────────────────────────────
+
+    @app.post("/api/wardrobe")
+    def build_wardrobe(body: WardrobeRequest) -> dict:
+        base = Filters(my_sizes=body.my_sizes, min_tier=body.min_tier)
+        result = wardrobe.build(
+            db, body.budget, body.pieces, aesthetic=body.aesthetic or None, sizes=settings()["sizes"], base=base
+        )
+        mark_saved(result["buy"])
+        return result
+
+    @app.get("/api/wardrobe/owned")
+    def owned_pieces() -> list[dict]:
+        return wardrobe.owned(db)
+
+    @app.post("/api/wardrobe/owned")
+    def add_owned(body: OwnedPiece) -> list[dict]:
+        try:
+            wardrobe.own(db, wardrobe.describe(body.text))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+        return wardrobe.owned(db)
+
+    @app.put("/api/wardrobe/owned/{pid:path}")
+    def mark_owned(pid: str) -> list[dict]:
+        row = db.product(pid)
+        if row is None:
+            raise HTTPException(404, "No such product")
+        try:
+            wardrobe.own_product(db, row)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+        return wardrobe.owned(db)
+
+    @app.delete("/api/wardrobe/owned/{pid:path}")
+    def remove_owned(pid: str) -> list[dict]:
+        wardrobe.disown(db, pid)
+        return wardrobe.owned(db)
 
     # ── For You ───────────────────────────────────────────────
 

@@ -5,9 +5,11 @@ import { brandsView } from "./brands.js";
 import { checkLive, detailsGroup, soldOut } from "./details.js";
 import { foryouView } from "./foryou.js";
 import { insightsView } from "./insights.js";
+import { photoGroup } from "./photo.js";
+import { wardrobeView } from "./wardrobe.js";
 import {
   $, el, icon, safeUrl, money, ago, sized, api, local, toast,
-  segmented, toggle, emptyState, openSheet, closeSheet, sparkline, tierBadge,
+  choiceChips, segmented, toggle, emptyState, openSheet, closeSheet, sparkline, tierBadge,
 } from "./ui.js";
 
 const view = $("#view");
@@ -272,21 +274,6 @@ function featureCard(d) {
         url && el("a", { class: "btn", href: url, target: "_blank", rel: "noopener noreferrer", onclick: (e) => e.stopPropagation() }, `Shop at ${d.store_name}`, icon("arrow-up-right")))));
   card.addEventListener("click", open);
   return card;
-}
-
-// Pick one, or none: tapping the chosen chip again clears it.
-function choiceChips(options, value, onpick) {
-  let current = value;
-  const chips = Object.entries(options).map(([key, label]) => {
-    const chip = el("button", { type: "button", class: "chip", "aria-pressed": String(key === current), text: label });
-    chip.addEventListener("click", () => {
-      current = current === key ? "" : key;
-      chips.forEach((c, i) => c.setAttribute("aria-pressed", String(Object.keys(options)[i] === current)));
-      onpick(current);
-    });
-    return chip;
-  });
-  return el("div", { class: "chips" }, chips);
 }
 
 function styleText(d) {
@@ -794,9 +781,11 @@ function outfitView() {
     go.disabled = false;
   });
 
+  const photo = photoGroup({ status, results, options: () => ({ ...form, budget: Number(budget.value) }), onresult: (r) => { renderOutfit(r, results); refreshStatus(); } });
   show(page("Outfit", { narrow: true },
     el("p", { class: "subtitle", text: "Describe a look, or pick one, and set a budget. You get up to three outfits that go together, mixing shops, with alternatives for every piece." }),
-    storageNotice(), status.empty ? syncingNotice() : null, formEl, results));
+    el("div", { class: "chips" }, el("a", { class: "chip", href: "#/wardrobe" }, icon("shirt"), "Build a Wardrobe")),
+    storageNotice(), status.empty ? syncingNotice() : null, formEl, ...photo, results));
 }
 
 function renderOutfit(r, box) {
@@ -949,6 +938,7 @@ async function route() {
   if (path === "foryou") return foryouView({ page, show, dealCard, openProduct, refreshStatus, status: () => status });
   if (path === "brands") return brandsView({ page, show, refreshControl });
   if (path === "outfit") return outfitView();
+  if (path === "wardrobe") return wardrobeView({ page, show, dealCard, openProduct, imageWell, status: () => status });
   if (path === "saved") return savedView();
   if (path === "insights" || path === "analytics") {
     return insightsView({ page, show, dealCard, refreshControl, status: () => status });

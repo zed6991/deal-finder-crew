@@ -105,7 +105,8 @@ Keys are optional. Copy `.env.example` to `.env` to add them:
 * `ANTHROPIC_API_KEY` lets the Outfit page read free-text briefs with Claude.
   `OPENROUTER_API_KEY` does the same through OpenRouter (set
   `OPENROUTER_MODEL` to pick a different model).
-  That is one small call per new brief, and repeating a brief is free. Without
+  Either one also turns on **Match a photo**.
+  A brief is one small call, and repeating a brief is free. Without
   a key, looks like "office" or "summer wedding" use built-in presets, and
   lists like "navy blazer, white shirt, brown loafers" are read word by word.
 * `OPENROUTER_API_KEY` also turns on model style labels (see
@@ -171,6 +172,13 @@ To try hosted mode locally: `VERCEL=1 APP_PASSWORD=… DATABASE_URL=postgresql:/
 * **Outfit**: describe what you need, or just pick a look and an occasion, and
   set a budget. You get up to three outfits that go together, mixing shops,
   within budget and in your sizes, with alternatives to tap and swap.
+  **Match a photo** (paid, about 2 US cents) has Claude read the pieces in an
+  outfit photo, then fills them from today's deals for free. A photo is only
+  paid for once, ten a day at most (`DEAL_FINDER_PHOTO_CAP`), and is never stored.
+* **Wardrobe**: a few pieces that all go together, chosen to make the most
+  outfits for your budget. Add what you already own ("navy chinos"), or tap
+  **I Own This** on a suggestion: owned pieces count in outfits and cost
+  nothing. It's free: no model calls.
 * **Insights**: the whole market at a glance. Total markdowns, how many
   items are on sale and how deep the cuts go, price drops per day over the
   last 30 days, which shops and categories have the most on sale, and the
@@ -214,6 +222,8 @@ src/deal_finder/
 ├── analytics.py   market-wide numbers for the Insights page
 ├── style.py       style labels: looks, occasions, formality (free rules; optional model)
 ├── stylist.py     brief → shopping list (presets, keywords, or Claude) → up to three outfits
+├── photo.py       optional paid reading of an outfit photo
+├── wardrobe.py    fewest pieces, most outfits, counting what you own
 ├── foryou.py      your style profile → a feed of complete looks; "not for me" and saved looks
 ├── extra.py       optional paid search for shops that block catalogue reads
 ├── main.py        command line

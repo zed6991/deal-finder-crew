@@ -8,6 +8,8 @@ Deal Finder reads the public catalogues of Australian menswear shops, keeps ever
 - **Brands**: a tier list, S to D, of how well regarded each brand is. The person can move any brand, and their rank always wins.
 - **For You**: complete looks from today's deals, chosen for the person's style, sizes and budget.
 - **Outfit**: up to three outfits from a description, a look or an occasion, each within budget.
+- **Match a photo**: the pieces in an outfit photo, found in today's deals. Paid; the photo is never stored.
+- **Wardrobe**: the fewest pieces that make the most outfits within budget, counting what the person owns.
 - **Insights**: the whole market at a glance.
 - **Saved**: watch an item's price from the day it was saved.
 - **Stores**: sizes, each shop's status, and what has been spent on paid features.

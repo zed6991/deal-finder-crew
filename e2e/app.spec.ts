@@ -71,6 +71,26 @@ test("opening an item checks it, and one that is gone says so", async ({ page })
   await expect(page.getByRole("dialog")).toContainText("Sold out");
 });
 
+test("a wardrobe is built, and a piece already owned is not bought again", async ({ page }) => {
+  await page.goto("/#/outfit");
+  await page.getByRole("link", { name: "Build a Wardrobe" }).click();
+  await page.getByRole("button", { name: "Build Wardrobe" }).click();
+  const loafer = page.locator("article").filter({ hasText: "Hume Leather Loafer" });
+  await expect(page.locator(".combo").first()).toContainText("Hume Leather Loafer");
+  await loafer.getByRole("button", { name: "I Own This" }).click();
+  await expect(loafer).toHaveCount(0);
+  await expect(page.locator(".combo").first()).toContainText("Hume Leather Loafer");
+  await page.getByRole("button", { name: "Remove Hume Leather Loafer" }).click();
+  await expect(loafer).toBeVisible();
+});
+
+test("without a key, matching a photo says how to turn it on", async ({ page }) => {
+  await page.goto("/#/outfit");
+  await expect(page.getByRole("button", { name: "Choose Photo" })).toBeDisabled();
+  await expect(page.locator("#view")).toContainText("Find an outfit like one in a photo");
+  await expect(page.locator("#view")).toContainText("Add ANTHROPIC_API_KEY or OPENROUTER_API_KEY to .env to turn on");
+});
+
 test("every page opens on a phone", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
