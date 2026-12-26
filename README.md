@@ -31,8 +31,8 @@ THE ICONIC and David Jones have no such feed, so Deal Finder reads their men's
 sale listings instead (`src/deal_finder/scrape.py`): every shoe on sale at
 both, plus part of their clothing sales, best sellers first (about 2,600 items
 from THE ICONIC and 3,500 from David Jones, up to three minutes each). Listings show
-no fabric, and David Jones shows only some sizes, so those items count as
-"size not stated". A shop redesign can break this; the Stores page then shows
+no colour or fabric, and David Jones shows only some sizes. **Stores → Read
+Details** opens each item's own page to fill those in, best deals first. A shop redesign can break this; the Stores page then shows
 that shop in red.
 
 Country Road blocks catalogue reads. You can search it on request through Serper (optional, about A$0.002 a search, capped per
@@ -51,7 +51,7 @@ Each item gets a score out of 100:
 | Dollars saved; full marks at $200 | 10 |
 | Lowest price we have recorded (after 3 days of tracking) | 15 |
 | Fabric: natural 15, natural with a little stretch 9, unknown 5, synthetic 0 | 15 |
-| Shop tier: premium 15, mid 8 | 15 |
+| Brand: its rank in the tier list, S 15, A 12, B 9, C 5, D 2, unranked 7 | 15 |
 
 Gazman and Oxford mark most of their range down all the time, so their "was"
 discounts count at half and carry a **Store-wide sale** badge. You can hide
@@ -105,7 +105,8 @@ Keys are optional. Copy `.env.example` to `.env` to add them:
 * `ANTHROPIC_API_KEY` lets the Outfit page read free-text briefs with Claude.
   `OPENROUTER_API_KEY` does the same through OpenRouter (set
   `OPENROUTER_MODEL` to pick a different model).
-  That is one small call per new brief, and repeating a brief is free. Without
+  Either one also turns on **Match a photo**.
+  A brief is one small call, and repeating a brief is free. Without
   a key, looks like "office" or "summer wedding" use built-in presets, and
   lists like "navy blazer, white shirt, brown loafers" are read word by word.
 * `OPENROUTER_API_KEY` also turns on model style labels (see
@@ -149,8 +150,15 @@ To try hosted mode locally: `VERCEL=1 APP_PASSWORD=… DATABASE_URL=postgresql:/
   shops and natural fibres; **Filters** adds discount, price range, fabric,
   look, occasion and particular shops, and every filter you turn on shows as
   a chip you can tap to remove. Sort by best deal, discount, price or newest.
+  Opening an item checks its price, sizes and stock with the shop, at most
+  once an hour, and says if it has sold out.
   Tap an item to see its price history, sizes in stock (yours highlighted),
   its colours, the looks and occasions it suits, and why it scored as it did.
+* **Brands**: a tier list. Every brand is ranked S (benchmark makers) to D (fast
+  fashion or mostly logo) for make, materials and name. The ranks are opinions,
+  set in `brands.py`: tap a brand to browse its deals or move it, and your rank
+  wins everywhere, including deal scores. **Top brands** in Deals and Outfit
+  keeps to S and A.
 * **For You**: complete looks from today's deals, picked for you. The first
   visit asks four quick questions: which looks feel like you (up to three),
   what you dress for, colours you love and never wear, and your budget per
@@ -164,6 +172,13 @@ To try hosted mode locally: `VERCEL=1 APP_PASSWORD=… DATABASE_URL=postgresql:/
 * **Outfit**: describe what you need, or just pick a look and an occasion, and
   set a budget. You get up to three outfits that go together, mixing shops,
   within budget and in your sizes, with alternatives to tap and swap.
+  **Match a photo** (paid, about 2 US cents) has Claude read the pieces in an
+  outfit photo, then fills them from today's deals for free. A photo is only
+  paid for once, ten a day at most (`DEAL_FINDER_PHOTO_CAP`), and is never stored.
+* **Wardrobe**: a few pieces that all go together, chosen to make the most
+  outfits for your budget. Add what you already own ("navy chinos"), or tap
+  **I Own This** on a suggestion: owned pieces count in outfits and cost
+  nothing. It's free: no model calls.
 * **Insights**: the whole market at a glance. Total markdowns, how many
   items are on sale and how deep the cuts go, price drops per day over the
   last 30 days, which shops and categories have the most on sale, and the
@@ -201,10 +216,14 @@ src/deal_finder/
 ├── normalize.py   raw product → category, fabric, colour, sizes, price, was price
 ├── db.py          SQLite or Postgres: products, price history, saved items, settings
 ├── auth.py        the hosted app's password
+├── brands.py      the brand tier list, and your own changes to it
+├── details.py     one product's own page: live price and stock, colour, fabric
 ├── deals.py       deal score, search and filters, shop mixing
 ├── analytics.py   market-wide numbers for the Insights page
 ├── style.py       style labels: looks, occasions, formality (free rules; optional model)
 ├── stylist.py     brief → shopping list (presets, keywords, or Claude) → up to three outfits
+├── photo.py       optional paid reading of an outfit photo
+├── wardrobe.py    fewest pieces, most outfits, counting what you own
 ├── foryou.py      your style profile → a feed of complete looks; "not for me" and saved looks
 ├── extra.py       optional paid search for shops that block catalogue reads
 ├── main.py        command line

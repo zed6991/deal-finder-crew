@@ -5,8 +5,11 @@ Deal Finder reads the public catalogues of Australian menswear shops, keeps ever
 ## What it must do
 
 - **Deals**: rank everything on sale by real value, with search, filters, and each item's price history.
+- **Brands**: a tier list, S to D, of how well regarded each brand is. The person can move any brand, and their rank always wins.
 - **For You**: complete looks from today's deals, chosen for the person's style, sizes and budget.
 - **Outfit**: up to three outfits from a description, a look or an occasion, each within budget.
+- **Match a photo**: the pieces in an outfit photo, found in today's deals. Paid; the photo is never stored.
+- **Wardrobe**: the fewest pieces that make the most outfits within budget, counting what the person owns.
 - **Insights**: the whole market at a glance.
 - **Saved**: watch an item's price from the day it was saved.
 - **Stores**: sizes, each shop's status, and what has been spent on paid features.
@@ -16,7 +19,7 @@ Deal Finder reads the public catalogues of Australian menswear shops, keeps ever
 - It costs nothing by default. Anything paid (Claude, OpenRouter, Serper) is optional, capped or cached, and shown to the person as paid.
 - A shop's "was" price is a claim, not a fact. Shops that mark down most of their range count at half and carry a badge.
 - Menswear only. Gift cards, socks, underwear, eyewear and shoe care are left out.
-- Shops refresh only when the person asks, never on a schedule. Reads are polite: one page at a time per shop, with waits and retries.
+- Shops refresh only when the person asks, never on a schedule. Opening an item checks that one item. Reads are polite: one page at a time per shop, with waits and retries.
 - One broken shop never stops the others. It shows in red in Stores.
 - The hosted app is on the open internet, so every page is behind `APP_PASSWORD`.
 

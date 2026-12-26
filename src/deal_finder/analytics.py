@@ -7,6 +7,7 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
+from deal_finder import brands
 from deal_finder.db import DB
 from deal_finder.deals import mix_stores, sale_shares, score_row
 from deal_finder.stores import BY_KEY
@@ -61,7 +62,8 @@ def _drops_by_day(db: DB, at: datetime) -> list[dict]:
 def summary(db: DB, at: datetime | None = None) -> dict:
     at = at or datetime.now(timezone.utc)
     shares = sale_shares(db)
-    items = [score_row(r, shares, at) for r in db.catalogue() if r["in_stock"]]
+    ranks = brands.tiers(db)
+    items = [score_row(r, shares, at, ranks) for r in db.catalogue() if r["in_stock"]]
     on_sale = [d for d in items if _off(d)]
 
     stores = [

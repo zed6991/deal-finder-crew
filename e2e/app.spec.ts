@@ -36,6 +36,61 @@ test("an outfit is built within the budget, without a paid call", async ({ page 
   await expect(page.getByText("Hume Leather Loafer").first()).toBeVisible();
 });
 
+test("a brand can be browsed, moved and put back", async ({ page }) => {
+  await page.goto("/#/brands");
+  const tier = (name: string) => page.getByRole("region", { name: `${name} tier` });
+  const sheet = page.getByRole("dialog");
+  await tier("A")
+    .getByRole("button", { name: /M.J. Bale/ })
+    .click();
+  await sheet.getByText("S", { exact: true }).click();
+  await expect(page.locator("#toast")).toContainText("M.J. Bale moved to S");
+  await tier("S")
+    .getByRole("button", { name: /M.J. Bale/ })
+    .click();
+  await sheet.getByRole("button", { name: "Use Our Rank" }).click();
+  await tier("A")
+    .getByRole("button", { name: /M.J. Bale/ })
+    .click();
+  await sheet.getByRole("link", { name: "See M.J. Bale Deals" }).click();
+  await expect(page.getByRole("heading", { name: "M.J. Bale", level: 1 })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Bowral White Linen Shirt/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Cuba Stone Chino Pant/ })).toHaveCount(0);
+});
+
+test("a suit sold in pieces shows the price of both, and says sizes are not stated", async ({ page }) => {
+  await page.goto("/#/deals?category=Suits");
+  await page.getByRole("button", { name: /Fitzroy Black Wool Suit, \$498/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("Sizes not stated");
+});
+
+test("opening an item checks it, and one that is gone says so", async ({ page }) => {
+  await page.goto("/");
+  await page.getByPlaceholder(/^Search brands/).fill("marley");
+  await page.getByRole("button", { name: /Marley Merino Knit Jumper/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("Sold out");
+});
+
+test("a wardrobe is built, and a piece already owned is not bought again", async ({ page }) => {
+  await page.goto("/#/outfit");
+  await page.getByRole("link", { name: "Build a Wardrobe" }).click();
+  await page.getByRole("button", { name: "Build Wardrobe" }).click();
+  const loafer = page.locator("article").filter({ hasText: "Hume Leather Loafer" });
+  await expect(page.locator(".combo").first()).toContainText("Hume Leather Loafer");
+  await loafer.getByRole("button", { name: "I Own This" }).click();
+  await expect(loafer).toHaveCount(0);
+  await expect(page.locator(".combo").first()).toContainText("Hume Leather Loafer");
+  await page.getByRole("button", { name: "Remove Hume Leather Loafer" }).click();
+  await expect(loafer).toBeVisible();
+});
+
+test("without a key, matching a photo says how to turn it on", async ({ page }) => {
+  await page.goto("/#/outfit");
+  await expect(page.getByRole("button", { name: "Choose Photo" })).toBeDisabled();
+  await expect(page.locator("#view")).toContainText("Find an outfit like one in a photo");
+  await expect(page.locator("#view")).toContainText("Add ANTHROPIC_API_KEY or OPENROUTER_API_KEY to .env to turn on");
+});
+
 test("every page opens on a phone", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));

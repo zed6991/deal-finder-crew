@@ -11,7 +11,7 @@ A deal score (0-100) rewards a genuine markdown on a well-made piece:
   a pocket square at 60% off.
 * Lowest price we have recorded, once we have tracked it for 3+ days: 15.
 * Fabric: natural 15, natural with a little stretch 9, unknown 5, synthetic 0.
-* Shop tier: premium 15, mid 8.
+* Brand: its rank in the tier list (`brands.py`), S 15 down to D 2, unranked 7.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ import sqlite3
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 
+from deal_finder import brands
 from deal_finder.db import DB, parse_time
 from deal_finder.stores import BY_KEY
 from deal_finder.style import fits, style_of
@@ -50,6 +51,8 @@ class Filters:
     fabric: str = "any"  # any | natural | stretch (natural + stretch)
     my_sizes: bool = False
     premium_only: bool = False
+    brands: list[str] = field(default_factory=list)  # brand keys, see brands.key_of
+    min_tier: str = ""  # this brand tier or better, e.g. A
     include_storewide: bool = True
     in_stock: bool = True
     style: str = ""  # a look from style.AESTHETICS, e.g. old_money
@@ -83,11 +86,17 @@ def size_matches(wanted: str, available: list[str]) -> bool:
     return False
 
 
-def score_row(row: sqlite3.Row | dict, shares: dict[str, float], at: datetime | None = None) -> dict:
+def score_row(
+    row: sqlite3.Row | dict,
+    shares: dict[str, float],
+    at: datetime | None = None,
+    ranks: dict[str, str] | None = None,
+) -> dict:
     """Everything the UI shows about one product, including its deal score."""
     at = at or datetime.now(timezone.utc)
     r = dict(row)
     store = BY_KEY.get(r["store"])
+    brand_tier = (brands.DEFAULTS if ranks is None else ranks).get(brands.key_of(r["brand"]), "")
     price, was = r["price"], r["was_price"]
     was_pct = round((was - price) / was * 100) if was and was > price else 0
     storewide = shares.get(r["store"], 0) >= STOREWIDE_SHARE
@@ -109,7 +118,7 @@ def score_row(row: sqlite3.Row | dict, shares: dict[str, float], at: datetime | 
     pts += 10 * min(saved, 200) / 200
     pts += 15 if lowest else 0
     pts += {"natural": 15, "stretch": 9, "unknown": 5}.get(r.get("fabric") or "", 0)
-    pts += 15 if store and store.tier == "premium" else 8
+    pts += brands.POINTS.get(brand_tier, brands.UNRANKED_POINTS)
     score = round(pts)
 
     badges = []
@@ -126,6 +135,7 @@ def score_row(row: sqlite3.Row | dict, shares: dict[str, float], at: datetime | 
         "store_name": store.name if store else r["store"],
         "tier": store.tier if store else "mid",
         "brand": r["brand"],
+        "brand_tier": brand_tier,
         "title": r["title"],
         "url": r["url"],
         "image": r["image"],
@@ -159,6 +169,8 @@ def search(db: DB, f: Filters, sizes: dict[str, str] | None = None) -> dict:  # 
     cats = set(f.categories)
     fabrics = {"natural": {"natural"}, "stretch": {"natural", "stretch"}}.get(f.fabric)
     words = [w.lower() for w in f.q.split()[:8]]
+    ranks = brands.tiers(db)
+    wanted_brands = brands.chosen(ranks, f.brands, f.min_tier)
 
     def keep(r: dict) -> bool:  # noqa: PLR0911
         if f.in_stock and not r["in_stock"]:
@@ -179,12 +191,14 @@ def search(db: DB, f: Filters, sizes: dict[str, str] | None = None) -> dict:  # 
                 return False
         return True
 
-    rows = [r for r in db.catalogue() if keep(r)]
+    rows = [
+        r for r in db.catalogue() if (wanted_brands is None or brands.key_of(r["brand"]) in wanted_brands) and keep(r)
+    ]
     shares = sale_shares(db)
     at = datetime.now(timezone.utc)
     items = []
     for row in rows:
-        d = score_row(row, shares, at)
+        d = score_row(row, shares, at, ranks)
         if max(d["discount_pct"], d["drop_pct"]) < f.min_discount:
             continue
         if not f.include_storewide and "Store-wide sale" in d["badges"] and not d["drop_pct"]:

@@ -330,7 +330,10 @@ Set aesthetic (one of: {", ".join(AESTHETICS)}) and occasion (one of:
 {", ".join(OCCASIONS)}) when the brief suggests them."""
 
 
-def _ask_anthropic(brief: str) -> Plan | None:
+Content = str | list[dict[str, Any]]  # a brief, or a photo with a note
+
+
+def _ask_anthropic(content: Content, system: str) -> Plan | None:
     import anthropic
 
     client = anthropic.Anthropic()
@@ -340,14 +343,14 @@ def _ask_anthropic(brief: str) -> Plan | None:
         betas=["server-side-fallback-2026-07-01"],
         fallbacks="default",
         output_config={"effort": "low"},
-        system=SYSTEM,
-        messages=[{"role": "user", "content": brief}],
+        system=system,
+        messages=[{"role": "user", "content": content}],  # type: ignore[typeddict-item]
         output_format=Plan,
     )
     return response.parsed_output if response.stop_reason != "refusal" else None
 
 
-def _ask_openrouter(brief: str) -> Plan | None:
+def _ask_openrouter(content: Content, system: str) -> Plan | None:
     """OpenRouter speaks the Messages API but not Anthropic's betas, so the
     plan comes back through a forced tool call instead of structured output."""
     import anthropic
@@ -358,13 +361,18 @@ def _ask_openrouter(brief: str) -> Plan | None:
     response = client.messages.create(
         model=openrouter_model(),
         max_tokens=4000,
-        system=SYSTEM,
-        messages=[{"role": "user", "content": brief}],
+        system=system,
+        messages=[{"role": "user", "content": content}],  # type: ignore[typeddict-item]
         tools=[{"name": "plan_outfit", "description": "Record the outfit plan.", "input_schema": schema}],
         tool_choice={"type": "tool", "name": "plan_outfit"},
     )
     block: Any = next((b for b in response.content if getattr(b, "type", "") == "tool_use"), None)
     return Plan.model_validate(block.input) if block else None
+
+
+def ask(content: Content, system: str = SYSTEM) -> Plan | None:
+    """One paid Claude call. None when it refuses."""
+    return _ask_openrouter(content, system) if _use_openrouter() else _ask_anthropic(content, system)
 
 
 def plan_ai(brief: str, db: DB | None = None) -> Plan:
@@ -373,7 +381,7 @@ def plan_ai(brief: str, db: DB | None = None) -> Plan:
     if db and (hit := db.get(key)):
         return Plan.model_validate(hit)
 
-    plan = _ask_openrouter(brief) if _use_openrouter() else _ask_anthropic(brief)
+    plan = ask(brief)
     if plan is None or not plan.slots:
         return plan_free(brief)
     plan = plan.model_copy(update={"source": "ai", "slots": plan.slots[:7]})
@@ -508,6 +516,7 @@ def build_outfit(  # noqa: C901, PLR0913, PLR0917
             stores=base.stores,
             fabric=plan.fabric if plan.fabric != "any" else base.fabric,
             premium_only=base.premium_only,
+            min_tier=base.min_tier,
             include_storewide=base.include_storewide,
             min_discount=base.min_discount,
             my_sizes=base.my_sizes,
