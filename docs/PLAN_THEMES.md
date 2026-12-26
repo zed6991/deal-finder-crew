@@ -7,7 +7,7 @@ Say who you want to dress like ("a tech person", "finance professional", "uni st
 Tested on 26 December 2026 against a fresh copy of all 15 shops (about 15,700 items):
 
 - "Dress like a tech person", "uni student" and "finance professional" all return the same generic smart casual outfit: a linen shirt, a Fair Isle knit, a blazer and boat shoes. Only "old money" is understood.
-- Looks are judged on garment words ("cable", "loafer"). Brands play no part, though they define these themes.
+- Looks were judged on garment words ("cable", "loafer"). Brands play no part, though they define these themes.
 - Key brands are missing. There is no Arc'teryx, lululemon or Allbirds, and only 6 Patagonia items.
 - Puffer and fleece vests are filed under Tailoring with suit waistcoats, so a finance outfit could not ask for one.
 
@@ -61,12 +61,12 @@ A new `themes.py` holds the table above as data: for each theme, the words that 
 
 A core brand lifts a piece the most and a related brand less. A piece from another brand can still fill a slot if it is the right garment, so a missing brand never leaves a gap.
 
-- [ ] "Dress like a tech person", "software engineer", "finance bro", "uni student" and "architect" each find their theme; "tech fleece" and "university stripe shirt" do not (unit tests)
-- [ ] Each theme returns a different outfit within budget from the same catalogue (unit test)
-- [ ] With a core and an unrelated brand's jacket at equal deal scores, the core brand wins (unit test)
-- [ ] A named garment still wins: "tech person, navy jacket" returns a navy jacket (unit test)
-- [ ] `GET /api/deals?theme=tech` returns only pieces that suit the theme, and `POST /api/outfit` accepts a theme (API tests)
-- [ ] Run on the real catalogue, at least 3 of the first Tech outfit's 5 pieces are from its brands at a $1,000 budget (command output)
+- [x] "Dress like a tech person", "software engineer", "finance bro", "uni student" and "architect" each find their theme; "tech fleece" and "university stripe shirt" do not (unit tests)
+- [x] Each theme returns a different outfit within budget from the same catalogue (unit test)
+- [x] With a core and an unrelated brand's jacket at equal deal scores, the core brand wins (unit test)
+- [x] A named garment still wins: "tech person, navy jacket" returns a navy jacket (unit test)
+- [x] `GET /api/deals?theme=tech` returns only pieces that suit the theme, and `POST /api/outfit` accepts a theme (API tests)
+- [x] Run on the real catalogue, at least 3 of the first Tech outfit's 5 pieces are from its brands at a $1,000 budget (command output)
 
 ## Phase 3: themes in the app
 

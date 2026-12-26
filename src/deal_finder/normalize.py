@@ -285,7 +285,7 @@ def from_shopify(store: Store, raw: dict) -> Product | None:  # noqa: C901
 
     if not title or _SKIP.search(f"{ptype} {title}"):
         return None
-    if not is_mens(store, blob):
+    if not is_mens(store, blob) or title.startswith("W' "):  # Carhartt WIP's mark for women's
         return None
     category = _shopify_category(store, ptype, title, " ".join(tags))
     if not category:

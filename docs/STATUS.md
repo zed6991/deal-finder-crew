@@ -4,6 +4,7 @@ Everything in `docs/SPEC.md` is built.
 
 - **Catalogue**: 25 Shopify shops, THE ICONIC and David Jones, refreshed on request. Country Road and lululemon are searched through Serper when a key is set.
 - **Pages**: Deals, Brands, For You, Outfit (with photo matching), Wardrobe, Insights, Saved and Stores.
+- **Themes**: Tech, Finance, Old money, Uni student, Creative and Outdoors, each with its own brands and pieces (`themes.py`).
 - **Look**: the quiet, photo-led design in `docs/BRAND.md`. Deals has live filters with counts beside every option.
 - **Command line**: sync, deals, outfit and label.
 - **Hosting**: Vercel with Neon Postgres, behind a password.

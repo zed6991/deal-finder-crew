@@ -16,8 +16,9 @@ import sys
 
 from dotenv import load_dotenv
 
+from deal_finder.foryou import LOOKS
 from deal_finder.normalize import CATEGORIES
-from deal_finder.style import AESTHETICS, OCCASIONS
+from deal_finder.style import OCCASIONS
 
 load_dotenv()
 
@@ -141,7 +142,7 @@ def cli() -> None:
     s.add_argument(
         "--ai", action="store_true", help="read the brief with Claude (needs ANTHROPIC_API_KEY or OPENROUTER_API_KEY)"
     )
-    s.add_argument("--style", choices=list(AESTHETICS), help="a look, e.g. old_money")
+    s.add_argument("--style", choices=list(LOOKS), help="a theme or a look, e.g. tech or minimalist")
     s.add_argument("--occasion", choices=list(OCCASIONS), help="what it is for, e.g. office")
     s.set_defaults(run=outfit)
 

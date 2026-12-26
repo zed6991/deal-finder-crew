@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 
-from deal_finder import analytics, auth, brands, details, extra, foryou, photo, style, stylist, wardrobe
+from deal_finder import analytics, auth, brands, details, extra, foryou, photo, style, stylist, themes, wardrobe
 from deal_finder.db import DB, ON_VERCEL
 from deal_finder.deals import COLOUR_WORDS, SIZE_GROUPS, Filters, sale_shares, score_row, search
 from deal_finder.normalize import CATEGORIES
@@ -39,10 +39,11 @@ class Settings(BaseModel):
 
 
 if TYPE_CHECKING:  # type checkers cannot read a Literal built from a dict
-    Look = Occasion = str
+    Look = Occasion = Theme = str
 else:
     Look = Literal[("", *style.AESTHETICS)]
     Occasion = Literal[("", *style.OCCASIONS)]
+    Theme = Literal[("", *themes.THEMES)]
 
 
 Tier = Literal["S", "A", "B", "C", "D", ""]
@@ -82,12 +83,13 @@ class OutfitRequest(OutfitOptions):
     brief: str = Field("", max_length=400)
     aesthetic: Look = ""
     occasion: Occasion = ""
+    theme: Theme = ""
     use_ai: bool = False
 
     @model_validator(mode="after")
     def wants_something(self):
-        if len(self.brief.strip()) < 2 and not (self.aesthetic or self.occasion):
-            raise ValueError("Describe what you need, or pick a look or an occasion")
+        if len(self.brief.strip()) < 2 and not (self.aesthetic or self.occasion or self.theme):
+            raise ValueError("Describe what you need, or pick a theme, a look or an occasion")
         return self
 
 
@@ -189,6 +191,8 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None, page_get: det
             "ai_model": stylist.ai_model(),
             "aesthetics": style.AESTHETICS,
             "occasions": style.OCCASIONS,
+            "themes": themes.listing(),
+            "looks": foryou.LOOKS,
             "labels": {
                 **style.counts(db),
                 "ai": style.available(),
@@ -231,6 +235,7 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None, page_get: det
         brand: Annotated[list[str], Query()] = [],  # noqa: B006
         min_tier: Tier = "",
         colour: Annotated[list[str], Query()] = [],  # noqa: B006
+        theme: Annotated[list[Theme], Query()] = [],  # noqa: B006
         include_storewide: bool = True,
         look: Annotated[Look, Query(alias="style")] = "",
         occasion: Occasion = "",
@@ -254,6 +259,7 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None, page_get: det
             include_storewide=include_storewide,
             style=look,
             occasion=occasion,
+            themes=theme,
             sort=sort,
             group_colours=True,
             limit=limit,
@@ -375,7 +381,11 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None, page_get: det
     @app.post("/api/outfit")
     def outfit(body: OutfitRequest) -> dict:
         plan = stylist.plan_for(
-            body.brief, db, use_ai=body.use_ai, aesthetic=body.aesthetic or None, occasion=body.occasion or None
+            body.brief,
+            db,
+            use_ai=body.use_ai,
+            aesthetic=body.theme or body.aesthetic or None,
+            occasion=body.occasion or None,
         )
         return fill_outfit(plan, body)
 
@@ -447,7 +457,7 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None, page_get: det
     def put_foryou_profile(body: foryou.Profile) -> dict:
         p = foryou.put_profile(db, body)
         if not p.ready:
-            raise HTTPException(422, "Pick at least one look or occasion")
+            raise HTTPException(422, "Pick at least one theme, look or occasion")
         return {"profile": p.model_dump(), "disliked": len(foryou.disliked(db)["ids"])}
 
     @app.get("/api/foryou")
@@ -474,13 +484,14 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None, page_get: det
     @app.get("/api/foryou/samples")
     def foryou_samples() -> dict:
         """A few pictures per look, for choosing your style."""
-        cached = db.get("foryou:samples", max_age=timedelta(hours=12))
+        cached = db.get("foryou:samples2", max_age=timedelta(hours=12))
         if cached:
             return cached
         out = {}
-        for key in style.AESTHETICS:
+        for key in foryou.LOOKS:
             items, cats = [], set()
-            for d in search(db, Filters(style=key, limit=80), None)["items"]:
+            f = Filters(themes=[key], limit=80) if key in themes.THEMES else Filters(style=key, limit=80)
+            for d in search(db, f, None)["items"]:
                 if d["image"] and d["category"] not in cats:
                     cats.add(d["category"])
                     items.append({"id": d["id"], "image": d["image"], "title": d["title"], "category": d["category"]})
@@ -488,7 +499,7 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None, page_get: det
                     break
             out[key] = items
         if any(out.values()):
-            db.put("foryou:samples", out)
+            db.put("foryou:samples2", out)
         return out
 
     @app.get("/api/foryou/saved")

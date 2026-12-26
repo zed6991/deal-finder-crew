@@ -42,7 +42,7 @@ def test_ai_plans_are_cached(db, monkeypatch):
     brief = "linen for a long lunch"
     import hashlib
 
-    key = "plan:" + hashlib.sha256(f"{stylist.MODEL}|{brief}".encode()).hexdigest()[:24]
+    key = "plan2:" + hashlib.sha256(f"{stylist.MODEL}|{brief}".encode()).hexdigest()[:24]
     db.put(key, plan.model_dump())
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
     assert plan_for(brief, db, use_ai=True).look == "Cached"  # no network call made
@@ -179,7 +179,7 @@ def test_picked_look_beats_the_ai_reading(db, monkeypatch):
     plan = Plan(look="Cached", slots=[Slot(category="Shirts")], aesthetic="streetwear", source="ai")
     import hashlib
 
-    db.put("plan:" + hashlib.sha256(f"{stylist.ai_model()}|lunch".encode()).hexdigest()[:24], plan.model_dump())
+    db.put("plan2:" + hashlib.sha256(f"{stylist.ai_model()}|lunch".encode()).hexdigest()[:24], plan.model_dump())
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
     assert plan_for("lunch", db, use_ai=True, aesthetic="old_money").aesthetic == "old_money"
     assert plan_for("lunch", db, use_ai=True).aesthetic == "streetwear"
