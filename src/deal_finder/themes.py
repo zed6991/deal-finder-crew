@@ -130,7 +130,7 @@ THEMES = {
         core=_keys("adidas Originals, adidas, New Balance, Nike, Converse, Vans, Dr Martens, Carhartt WIP, Levi's"),
         related=_keys(
             "ASICS, Dickies, Thrills, Rollas, Abrand, Champion, Wrangler, Common Need, Neovision, Neuw Denim, "
-            "Nudie Jeans, Rusty, Rip Curl, Billabong, Puma, Gramicci, Assembly Label, Universal Store"
+            "Nudie Jeans, Rusty, Rip Curl, Billabong, Puma, Gramicci, Assembly Label"
         ),
         formality=(1, 3),
         never=r"business|tuxedo|suit|loafer|brogue|cashmere|dress shoe|monk|slide|sandal|golf|football boot|running|trail",

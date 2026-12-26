@@ -54,7 +54,7 @@ _RANKS: dict[str, list[str]] = {
         "Abrand", "Academy Brand", "adidas", "Afends", "Allbirds", "adidas Originals", "adidas Performance", "adidas Sportswear", "AERE",
         "AQ by Aquila", "Armani Exchange", "Barney Cools", "Billabong", "Billy Bones Club", "Brando",
         "Budgy Smuggler", "Calvin Klein", "Calvin Klein Jeans", "Canterbury", "Champion", "City Club", "Common Need",
-        "Converse", "David Jones Collection", "Deus Ex Machina", "DC Shoes", "Dickies", "Diesel", "Duke & Dexter", "Dune London",
+        "Converse", "David Jones Collection", "Deus Ex Machina", "Columbia", "DC Shoes", "Dickies", "Diesel", "Duke & Dexter", "Dune London",
         "EMU", "Fear of God Essentials", "Flinders", "Front Runner", "G-Star", "GAP", "Gazman", "General Pants",
         "Gibson", "Globe", "Hardy Amies", "Havaianas", "HUGO",
         "Hush Puppies", "Hunter", "Industrie", "Insight", "James Harper", "Julius Marlow", "Kathmandu", "Keen", "Kustom",

@@ -6,7 +6,8 @@ Deal Finder reads the public catalogues of Australian menswear shops, keeps ever
 
 - **Deals**: rank everything on sale by real value, with search, filters, and each item's price history.
 - **Brands**: a tier list, S to D, of how well regarded each brand is. The person can move any brand, and their rank always wins.
-- **For You**: complete looks from today's deals, chosen for the person's style, sizes and budget.
+- **Themes**: say who you want to dress like, such as a tech person or a finance professional, and Deals, Outfit and For You favour the brands and pieces those people wear, and say why.
+- **For You**: complete looks from today's deals, chosen for the person's theme or style, sizes and budget.
 - **Outfit**: up to three outfits from a description, a look or an occasion, each within budget.
 - **Match a photo**: the pieces in an outfit photo, found in today's deals. Paid; the photo is never stored.
 - **Wardrobe**: the fewest pieces that make the most outfits within budget, counting what the person owns.
@@ -22,6 +23,8 @@ Deal Finder reads the public catalogues of Australian menswear shops, keeps ever
 - Shops refresh only when the person asks, never on a schedule. Opening an item checks that one item. Reads are polite: one page at a time per shop, with waits and retries.
 - One broken shop never stops the others. It shows in red in Stores.
 - The hosted app is on the open internet, so every page is behind `APP_PASSWORD`.
+
+- A theme's brands are our reading of published guides, so the page always shows them. A theme we don't know says so and never falls back in silence.
 
 ## Not for now
 

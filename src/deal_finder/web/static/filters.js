@@ -1,13 +1,20 @@
 // The filters on Deals: what is picked, the query it makes, and the panel that
 // shows it. Every change applies at once, and each option carries its count.
 
+import { plainLooks } from "./themes.js";
 import { api, el, icon, money, segmented, toggle } from "./ui.js";
 
 export const DEFAULT_FILTERS = {
-  q: "", category: [], store: [], brand: [], colour: [], min_discount: 0, min_price: "", max_price: "", fabric: "any",
+  q: "", category: [], store: [], brand: [], colour: [], theme: [], min_discount: 0, min_price: "", max_price: "", fabric: "any",
   my_sizes: false, premium_only: false, include_storewide: true, style: "", occasion: "", min_tier: "", sort: "score",
 };
 const PAGE = 48;
+
+// Old money was a look before it was a theme.
+export function savedFilters(saved) {
+  const f = { ...structuredClone(DEFAULT_FILTERS), ...saved };
+  return f.style === "old_money" ? { ...f, style: "", theme: ["old_money"] } : f;
+}
 
 // The same families as COLOUR_WORDS in deals.py.
 const COLOURS = {
@@ -22,7 +29,7 @@ const titled = (word) => word[0].toUpperCase() + word.slice(1);
 export function queryString(f, offset = 0) {
   const p = new URLSearchParams();
   if (f.q) p.set("q", f.q);
-  for (const k of ["category", "store", "brand", "colour"]) f[k].forEach((v) => p.append(k, v));
+  for (const k of ["category", "store", "brand", "colour", "theme"]) f[k].forEach((v) => p.append(k, v));
   for (const k of ["min_discount", "fabric", "style", "occasion", "min_tier", "sort"]) if (f[k] !== "") p.set(k, f[k]);
   // An empty or zero price means no limit.
   for (const k of ["min_price", "max_price"]) if (Number(f[k]) > 0) p.set(k, Number(f[k]));
@@ -46,6 +53,7 @@ export function activePills(f, { status, brands }) {
   const reset = (...keys) => () => keys.forEach((k) => { f[k] = DEFAULT_FILTERS[k]; });
   const price = priceText(f);
   return [
+    ...f.theme.map((t) => [status.themes[t]?.name || t, without("theme", t)]),
     f.my_sizes && ["In my sizes", reset("my_sizes")],
     price && [price, reset("min_price", "max_price")],
     Number(f.min_discount) && [`${f.min_discount}% off or more`, reset("min_discount")],
@@ -117,7 +125,7 @@ export function filterPanel({ filters: f, status, category, only, onchange }) {
     select.addEventListener("change", () => { f[key] = select.value; onchange(); });
     return select;
   };
-  const style = pick("style", "Look", status.aesthetics), occasion = pick("occasion", "Occasion", status.occasions);
+  const style = pick("style", "Look", plainLooks(status)), occasion = pick("occasion", "Occasion", status.occasions);
   const radios = (key, options, as = String) => segmented(`${uid}-${key}`, options, f[key], (v) => { f[key] = as(v); onchange(); });
   const tier = radios("min_tier", TIERS), discount = radios("min_discount", DISCOUNTS, Number), fabric = radios("fabric", FABRICS);
   const flip = (key, label, sub) => {
@@ -130,6 +138,7 @@ export function filterPanel({ filters: f, status, category, only, onchange }) {
   const storewide = flip("include_storewide", "Store-wide sales", "Shops that mark most of their range down");
 
   const cats = el("nav", { class: "filter-cats", "aria-label": "Categories" });
+  const themeBox = el("div", { class: "checks" });
   const colourBox = el("div", { class: "checks two" });
   const brandBox = el("div", { class: "checks tall" });
   const shopBox = el("div", { class: "checks" });
@@ -155,6 +164,7 @@ export function filterPanel({ filters: f, status, category, only, onchange }) {
   const node = el("div", { class: "filters" }, cats,
     el("div", { class: "filter-group plain" }, hasSizes ? sizes.row
       : el("a", { class: "flip link", href: "#/stores" }, "Add your sizes", icon("chevron"))),
+    group("Dress like", { open: true }, themeBox),
     group("Price", { open: true }, el("div", { class: "price-range" }, min, el("span", { text: "to" }), max)),
     group("Discount", { open: true }, discount),
     group("Colour", { open: true }, colourBox),
@@ -167,6 +177,7 @@ export function filterPanel({ filters: f, status, category, only, onchange }) {
     counts = next;
     drawCats();
     drawBrands();
+    refill(themeBox, checks(Object.entries(status.themes).map(([key, t]) => ({ key, name: t.name })), "theme"));
     refill(colourBox, checks(Object.keys(COLOURS).map((key) => ({ key, name: titled(key) })), "colour", COLOURS));
     refill(shopBox, checks(shops, "store"));
     for (const [input, key] of [[min, "min_price"], [max, "max_price"]]) if (document.activeElement !== input) input.value = f[key];

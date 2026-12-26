@@ -55,7 +55,7 @@ def test_an_unknown_brief_says_so():
 def test_every_theme_brand_is_ranked():
     for t in themes.THEMES.values():
         assert not set(t.core) & set(t.related)
-        assert [b for b in t.core if b not in DEFAULTS] == []
+        assert [b for b in (*t.core, *t.related) if b not in DEFAULTS] == []
 
 
 SHOPS = {

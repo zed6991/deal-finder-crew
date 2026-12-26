@@ -13,7 +13,9 @@ Everything in `docs/SPEC.md` is built.
 ## Known gaps
 
 - David Jones is read in part: all its shoes and the best sellers of each clothing section, to stay inside Vercel's time limit.
-- Photo matching is tested with a fake client only; it has not yet read a real photo.
+- Photo matching is tested with a fake client only; it has not yet read a real photo. The same goes for the paid reading of a theme we have not written.
+- lululemon refuses catalogue reads, so themes that name it only find it through the paid search.
+- Themes read an item's brand and name, not its photo, so an odd piece can slip in.
 - `main.py`, the command line, has no tests.
 - `create_app`, `build_outfit` and `app.js` are over the complexity limits (see `docs/PROCESS.md`).
 - Shops can keep listing an item after taking its page down. It ranks as a deal until someone opens it and the live check finds it gone.

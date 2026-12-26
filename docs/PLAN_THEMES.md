@@ -40,7 +40,7 @@ These publish the free Shopify feed the app already reads. The counts come from 
 | Universal Store | 33 | Uni |
 | Find Your Feet | 125, including Nike ACG and Arc'teryx | Outdoors, Tech |
 
-Added while building, since you asked for more brands: Kathmandu, General Pants, Up There, Highs and Lows and Assembly Label. The tier list gained 79 brands, with Arc'teryx at A, lululemon at B and Allbirds at C.
+Added while building, since you asked for more brands: Kathmandu, General Pants, Up There, Highs and Lows and Assembly Label. The tier list gained 80 brands, with Arc'teryx at A, lululemon at B and Allbirds at C.
 
 lululemon, R.M. Williams and The North Face refused or lack the feed. We don't work around a refusal: R.M. Williams and The North Face still come through THE ICONIC and David Jones, and lululemon through the optional paid Serper search, as Country Road does. Culture Kings and Stüssy are left out: their samples gave no usable markdowns.
 
@@ -75,18 +75,18 @@ A core brand lifts a piece the most and a related brand less. A piece from anoth
 - **For You**: themes can be picked beside looks.
 - Each result says why in one line, such as "Arc'teryx is a tech staple", and a theme lists its brands, so you can judge it.
 
-- [ ] Pick Tech in Outfit and in Deals and see its brands and reasons (end-to-end tests with a made-up shop)
-- [ ] A For You profile saved before this change still opens (unit test)
-- [ ] Light, dark and phone layouts match `docs/BRAND.md` (screenshots)
-- [ ] `docs/SPEC.md`, `docs/STATUS.md` and `README.md` describe themes
+- [x] Pick Tech in Outfit and in Deals and see its brands and reasons (end-to-end tests with a made-up shop)
+- [x] A For You profile saved before this change still opens (unit test)
+- [x] Light, dark and phone layouts match `docs/BRAND.md` (screenshots)
+- [x] `docs/SPEC.md`, `docs/STATUS.md` and `README.md` describe themes
 
 ## Phase 4: any theme you can type
 
 For a theme we have not written ("Melbourne barista", "yacht owner"), the existing optional Claude reading also names the brands. It is cached per brief and shown as paid. Without a key, the app says it doesn't know the theme and offers the ones it does, in place of today's silent smart casual.
 
-- [ ] A fake client's brands lift those brands in the outfit, and asking again makes no second call (unit tests)
-- [ ] Without a key, an unknown theme shows the known themes (end-to-end test)
-- [ ] `npm run check` passes
+- [x] A fake client's brands lift those brands in the outfit, and asking again makes no second call (unit tests)
+- [x] Without a key, an unknown theme shows the known themes (end-to-end test)
+- [x] `npm run check` passes
 
 ## Not in this plan
 
