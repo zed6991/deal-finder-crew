@@ -406,7 +406,7 @@ function extraPrompt(q, box) {
   if (!q || !status.extra) return;
   box.append(el("div", { class: "group" },
     el("button", { class: "row row-btn", onclick: () => runExtra(q, box) }, icon("search"),
-      el("div", { class: "grow" }, el("span", { text: `Search Country Road for “${q}”` }),
+      el("div", { class: "grow" }, el("span", { text: `Search Country Road and lululemon for “${q}”` }),
         el("span", { class: "sub", text: `Paid search · ${status.extra_used_today} of ${status.extra_cap} used today · cached for a day` })),
       icon("chevron", "chev"))));
 }
@@ -678,7 +678,7 @@ function renderOutfit(r, box) {
     switcher, summary, ...slots,
     status.extra && el("div", { class: "group", style: "margin-top:28px" },
       el("button", { class: "row row-btn", onclick: () => runExtra(`${r.plan.look} ${r.slots.map((s) => s.slot.category).slice(0, 2).join(" ")}`, extraBox) },
-        el("span", { class: "grow", text: "Also check Country Road" }), icon("chevron", "chev"))),
+        el("span", { class: "grow", text: "Also check Country Road and lululemon" }), icon("chevron", "chev"))),
     extraBox,
   ].filter(Boolean));
 }

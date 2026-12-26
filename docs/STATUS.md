@@ -2,7 +2,7 @@
 
 Everything in `docs/SPEC.md` is built.
 
-- **Catalogue**: 13 Shopify shops, THE ICONIC and David Jones, refreshed on request. Country Road is searched through Serper when a key is set.
+- **Catalogue**: 25 Shopify shops, THE ICONIC and David Jones, refreshed on request. Country Road and lululemon are searched through Serper when a key is set.
 - **Pages**: Deals, Brands, For You, Outfit (with photo matching), Wardrobe, Insights, Saved and Stores.
 - **Look**: the quiet, photo-led design in `docs/BRAND.md`. Deals has live filters with counts beside every option.
 - **Command line**: sync, deals, outfit and label.

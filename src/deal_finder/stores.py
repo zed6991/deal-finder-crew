@@ -22,6 +22,8 @@ class Store:
     # "mixed": keep only items marked men's.
     gender: Literal["mens", "mixed"] = "mens"
     kind: Literal["shopify", "listing", "search"] = "shopify"
+    # Sells only its own label, whatever its feed calls it ("PA" for Patagonia).
+    own_label: bool = False
 
     @property
     def base_url(self) -> str:
@@ -42,11 +44,24 @@ STORES: list[Store] = [
     Store("jacjack", "Jac+Jack", "www.jacandjack.com", "mid", "mixed"),
     Store("oxford", "Oxford", "www.oxfordshop.com.au", "mid", "mixed"),
     Store("gazman", "Gazman", "www.gazman.com.au", "mid"),
+    Store("arcteryx", "Arc'teryx", "arcteryx.com.au", "premium", "mixed", own_label=True),
+    Store("patagonia", "Patagonia", "www.patagonia.com.au", "premium", "mixed", own_label=True),
+    Store("salomon", "Salomon", "www.salomon.com.au", "mid", "mixed", own_label=True),
+    Store("allbirds", "Allbirds", "www.allbirds.com.au", "mid", "mixed", own_label=True),
+    Store("carhartt", "Carhartt WIP", "www.carhartt-wip.com.au", "mid", "mixed", own_label=True),
+    Store("assemblylabel", "Assembly Label", "www.assemblylabel.com", "mid", "mixed", own_label=True),
+    Store("kathmandu", "Kathmandu", "www.kathmandu.com.au", "mid", "mixed"),
+    Store("findyourfeet", "Find Your Feet", "www.findyourfeet.com.au", "mid", "mixed"),
+    Store("universalstore", "Universal Store", "www.universalstore.com", "mid", "mixed"),
+    Store("generalpants", "General Pants", "www.generalpants.com", "mid", "mixed"),
+    Store("upthere", "Up There", "uptherestore.com", "premium", "mixed"),
+    Store("highsandlows", "Highs and Lows", "www.highsandlows.net.au", "premium", "mixed"),
     # No /products.json: their men's sale listings are read instead.
     Store("theiconic", "THE ICONIC", "www.theiconic.com.au", "mid", "mixed", "listing"),
     Store("davidjones", "David Jones", "www.davidjones.com", "premium", "mixed", "listing"),
     # Searched through Serper on request.
     Store("countryroad", "Country Road", "www.countryroad.com.au", "mid", "mixed", "search"),
+    Store("lululemon", "lululemon", "www.lululemon.com.au", "mid", "mixed", "search"),
 ]
 
 BY_KEY = {s.key: s for s in STORES}

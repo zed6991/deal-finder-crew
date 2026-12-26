@@ -112,7 +112,7 @@ Keys are optional. Copy `.env.example` to `.env` to add them:
 * `OPENROUTER_API_KEY` also turns on model style labels (see
   [Find your style](#find-your-style)). `DEAL_FINDER_LABEL_MODEL` picks the
   model (default `anthropic/claude-haiku-5.5`).
-* `SERPER_API_KEY` turns on searching Country Road.
+* `SERPER_API_KEY` turns on searching Country Road and lululemon.
 
 ## Host it on Vercel
 
