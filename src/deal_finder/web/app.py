@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from deal_finder import analytics, auth, brands, details, extra, foryou, photo, style, stylist, wardrobe
 from deal_finder.db import DB, ON_VERCEL
-from deal_finder.deals import SIZE_GROUPS, Filters, sale_shares, score_row, search
+from deal_finder.deals import COLOUR_WORDS, SIZE_GROUPS, Filters, sale_shares, score_row, search
 from deal_finder.normalize import CATEGORIES
 from deal_finder.stores import BY_KEY, SEARCHED, STORES
 from deal_finder.sync import Syncer
@@ -230,6 +230,7 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None, page_get: det
         premium_only: bool = False,
         brand: Annotated[list[str], Query()] = [],  # noqa: B006
         min_tier: Tier = "",
+        colour: Annotated[list[str], Query()] = [],  # noqa: B006
         include_storewide: bool = True,
         look: Annotated[Look, Query(alias="style")] = "",
         occasion: Occasion = "",
@@ -249,6 +250,7 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None, page_get: det
             premium_only=premium_only,
             brands=brand,
             min_tier=min_tier,
+            colours=[c for c in colour if c in COLOUR_WORDS],
             include_storewide=include_storewide,
             style=look,
             occasion=occasion,

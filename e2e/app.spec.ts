@@ -3,39 +3,57 @@ import { expect, test } from "@playwright/test";
 // One server serves the whole file, so the refresh test, which changes a
 // price, runs last.
 
-test("deals lead with the best one and can be searched", async ({ page }) => {
+test("deals open on the grid and can be searched", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Deals", level: 1 })).toBeVisible();
-  await expect(page.locator("#view")).toContainText("Today’s best deal", { ignoreCase: true });
+  await expect(page.getByRole("button", { name: /Bowral White Linen Shirt/ })).toBeInViewport();
   await page.getByPlaceholder(/^Search brands/).fill("chino");
   await expect(page.getByRole("button", { name: /Cuba Stone Chino Pant/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Bowral White Linen Shirt/ })).toHaveCount(0);
 });
 
-test("the rail steps through the best deals, and loops", async ({ page }) => {
+test("filters apply at once, and their counts match what they show", async ({ page }) => {
   await page.goto("/");
-  const stage = page.getByRole("region", { name: "Today’s best deal" });
-  await expect(stage).toContainText("Today’s best deal");
-  const best = await stage.getByRole("heading").innerText();
-  await stage.getByRole("button", { name: "Next deal" }).click();
-  await expect(stage).toContainText("2nd best deal");
-  await expect(stage.getByRole("heading")).not.toHaveText(best);
-  await stage.getByRole("button", { name: "Previous deal" }).click();
-  await stage.getByRole("button", { name: "Previous deal" }).click();
-  await stage.getByRole("button", { name: "Next deal" }).click();
-  await expect(stage.getByRole("heading")).toHaveText(best);
-  await stage.getByRole("button", { name: "See Details" }).click();
-  await expect(page.getByRole("dialog").getByRole("heading", { level: 2 })).toHaveText(best);
+  const filters = page.getByRole("complementary", { name: "Filters" });
+  const cards = page.locator(".grid article");
+  await filters.locator("label").filter({ hasText: "Navy" }).click();
+  await expect(cards).toHaveCount(1);
+  await expect(cards).toContainText("Kingston Navy Wool Suit");
+  await expect(filters.locator("label").filter({ hasText: "Navy" })).toContainText("1");
+  await expect(filters.getByRole("link", { name: /^Suits/ })).toContainText("1");
+  await page.getByRole("button", { name: "Remove filter: Navy" }).click();
+  await expect(cards).toHaveCount(6);
+
+  await filters.getByLabel("Maximum price").fill("70");
+  await expect(cards).toHaveCount(2);
+  await page.reload();
+  await expect(cards).toHaveCount(2);
+  await expect(filters.getByLabel("Maximum price")).toHaveValue("70");
 });
 
-test("without 3D, the deals still hang on a flat rail", async ({ page }) => {
-  await page.addInitScript(() => {
-    HTMLCanvasElement.prototype.getContext = () => null;
-  });
+test("on a phone, filters open in a sheet that says how many deals are left", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await expect(page.locator(".flat-piece.front")).toBeVisible();
-  await page.getByRole("button", { name: "Next deal" }).click();
-  await expect(page.locator(".stage")).toContainText("2nd best deal");
+  await page.getByRole("button", { name: "Filters" }).click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.getByRole("button", { name: "Show 6 Deals" })).toBeVisible();
+  await sheet.getByText("50%", { exact: true }).click();
+  await sheet.getByRole("button", { name: "Show 4 Deals" }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.locator(".grid article")).toHaveCount(4);
+});
+
+test("the arrow keys step through the deals in an open sheet", async ({ page }) => {
+  await page.goto("/");
+  const names = page.locator(".grid .card-name");
+  await names.first().click();
+  const title = page.getByRole("dialog").getByRole("heading", { level: 2 });
+  await expect(title).toHaveText(await names.nth(0).innerText());
+  await expect(page.getByRole("button", { name: "Previous deal" })).toBeDisabled();
+  await page.keyboard.press("ArrowRight");
+  await expect(title).toHaveText(await names.nth(1).innerText());
+  await page.getByRole("button", { name: "Previous deal" }).click();
+  await expect(title).toHaveText(await names.nth(0).innerText());
 });
 
 test("a saved item appears in Saved and can be removed", async ({ page }) => {

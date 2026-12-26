@@ -166,7 +166,7 @@ async function onboarding(app, existing) {
     const picked = step === 0 ? draft.aesthetics.length : step === 1 ? draft.occasions.length : 1;
     next.textContent = step === STEPS.length - 1 ? "Show My Looks" : picked ? "Next" : "Skip";
     next.disabled = false;
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo(0, 0);
   }
 
   draw();
@@ -191,7 +191,7 @@ async function feed(app, profile, round = 0) {
   show(page("For You", { actions: [edit] },
     subtitle,
     !sizesSet && el("div", { class: "notice" },
-      el("div", { class: "badge-icon", style: "background:var(--tape)" }, icon("shirt")),
+      el("div", { class: "badge-icon" }, icon("shirt")),
       el("div", {}, el("h3", { text: "Add your sizes" }),
         el("p", { text: "Looks only use pieces in your sizes once you’ve added them." }),
         el("button", { class: "btn", onclick: () => onboarding(app, profile) }, "Add Sizes"))),

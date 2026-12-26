@@ -3,15 +3,14 @@
 
 import { brandsView } from "./brands.js";
 import { checkLive, detailsGroup, soldOut } from "./details.js";
+import { activePills, brandList, clearFilters, DEFAULT_FILTERS, filterPanel, queryString } from "./filters.js";
 import { foryouView } from "./foryou.js";
 import { insightsView } from "./insights.js";
 import { photoGroup } from "./photo.js";
-import { stage } from "./stage.js";
-import { scoreTape, tapeLine } from "./tape.js";
 import { wardrobeView } from "./wardrobe.js";
 import {
   $, el, icon, safeUrl, money, ago, sized, api, local, toast,
-  choiceChips, segmented, toggle, emptyState, openSheet, closeSheet, sparkline, tierBadge,
+  choiceChips, segmented, toggle, emptyState, reveal, openSheet, closeSheet, sparkline, tierBadge,
 } from "./ui.js";
 
 const view = $("#view");
@@ -80,30 +79,17 @@ function refreshLabel() {
   return `Updated ${ago(lastUpdated())}`;
 }
 
-// Every mounted refresh control redraws together as shops update.
-const refreshControls = new Set();
-
-function refreshControl({ compact = false } = {}) {
-  const btn = el("button", { type: "button", class: "refresh-btn", onclick: refreshAll });
-  const note = el("span", { class: "refresh-note", "aria-live": "polite" });
-  const node = el("div", { class: `refresh${compact ? " compact" : ""}` }, btn, note);
-  node.draw = () => {
-    const busy = isSyncing();
-    btn.disabled = busy;
-    btn.classList.toggle("busy", busy);
-    btn.replaceChildren(icon("refresh"), el("span", { class: "refresh-text", text: busy ? "Refreshing" : "Refresh Deals" }));
-    btn.setAttribute("aria-label", busy ? "Refreshing deals" : "Refresh deals");
-    note.textContent = refreshLabel();
-  };
-  node.draw();
-  refreshControls.add(node);
-  return node;
-}
+// One control, in the top bar on every page.
+const refreshBtn = el("button", { type: "button", class: "btn refresh-btn", onclick: refreshAll });
+const refreshNote = el("span", { class: "refresh-note", "aria-live": "polite" });
 
 function drawRefreshControls() {
-  for (const node of refreshControls) {
-    if (node.isConnected) node.draw(); else refreshControls.delete(node);
-  }
+  const busy = isSyncing();
+  refreshBtn.disabled = busy;
+  refreshBtn.replaceChildren(icon("refresh", busy ? "spin" : ""), el("span", { class: "refresh-text", text: busy ? "Refreshing" : "Refresh Deals" }));
+  refreshBtn.setAttribute("aria-label", busy ? "Refreshing deals" : "Refresh deals");
+  refreshNote.textContent = refreshLabel();
+  refreshNote.classList.toggle("busy", busy);
 }
 
 function renderFoot() {
@@ -129,27 +115,19 @@ function markActive() {
 
 // ── Page chrome ─────────────────────────────────────────────
 
-// `lead` sits above the title and runs the full width of the window.
-function page(title, { narrow = false, actions = [], aside = null, lead = null } = {}, ...content) {
-  const nav = el("header", { class: "navbar" },
-    el("div", { class: "nav-title", "aria-hidden": "true", text: title }), ...actions);
-  const heading = el("h1", { class: "large-title", text: title });
+function page(title, { narrow = false, actions = [], note = null } = {}, ...content) {
   return el("div", { class: `page${narrow ? " narrow" : ""}` },
-    lead, nav, aside ? el("div", { class: "title-row" }, heading, aside) : heading, ...content);
+    el("header", { class: "page-head" }, el("h1", { text: title }), note, actions.length > 0 && el("div", { class: "page-actions" }, ...actions)),
+    ...content);
 }
 
 function show(node, keepScroll = false) {
   clearInterval(poll);
   const y = window.scrollY;
   view.replaceChildren(node);
-  if (keepScroll) { node.style.animation = "none"; window.scrollTo(0, y); } else window.scrollTo(0, 0);
-  onScroll();
+  window.scrollTo(0, keepScroll ? y : 0);
   markActive();
 }
-
-function onScroll() { document.body.classList.toggle("scrolled", window.scrollY > 36); }
-window.addEventListener("scroll", onScroll, { passive: true });
-
 
 function storageNotice() {
   if (status.persistent !== false) return null;
@@ -157,15 +135,15 @@ function storageNotice() {
     el("div", { class: "badge-icon" }, icon("exclaim")),
     el("div", {},
       el("h3", { text: "Add a database to keep your data" }),
-      el("p", { style: "margin:0", text: "Without one, prices, price history and saved items are lost whenever Vercel restarts the app. In your Vercel project, open Storage and add Neon Postgres (free), then redeploy." })));
+      el("p", { text: "Without one, prices, price history and saved items are lost whenever Vercel restarts the app. In your Vercel project, open Storage and add Neon Postgres (free), then redeploy." })));
 }
 
 function syncingNotice() {
   return el("div", { class: "notice" },
-    el("div", { class: "badge-icon", style: "background:var(--tape)" }, icon("refresh")),
+    el("div", { class: "badge-icon" }, icon("refresh")),
     el("div", {},
       el("h3", { text: "Fetching shop catalogues" }),
-      el("p", { style: "margin:0", text: "The first update reads every shop’s full range, which takes a couple of minutes. Deals appear as each shop finishes." })));
+      el("p", { text: "The first update reads every shop’s full range, which takes a couple of minutes. Deals appear as each shop finishes." })));
 }
 
 // ── Cards ───────────────────────────────────────────────────
@@ -214,25 +192,24 @@ function priceRow(d) {
   return el("div", { class: "price-row" },
     el("span", { class: `price${offPct(d) ? " sale" : ""}`, text: money(d.price) }),
     was && el("span", { class: "was", text: money(was) }),
-    offPct(d) > 0 && el("span", { class: "off", text: `${offPct(d)}% off` }));
+    offPct(d) > 0 && el("span", { class: "off", text: `−${offPct(d)}%` }));
 }
 
 function dealCard(d, { onopen, selected = false, extra = null } = {}) {
   const card = el("article", {
-    class: `card${selected ? " selected" : ""}`, tabindex: 0, role: "button",
+    class: `card${selected ? " selected" : ""}`, tabindex: 0, role: "button", "data-id": d.id,
     "aria-label": `${d.brand}, ${d.title}, ${money(d.price)}`,
   },
   el("div", { class: "well" }, imageWell(d),
     favButton(d)),
   el("div", { class: "card-body" },
-    tapeLine(d),
-    priceRow(d),
-    el("div", { class: "brand-line" }, tierBadge(d.brand_tier), el("b", { text: d.brand }), d.brand !== d.store_name && el("span", { text: d.store_name })),
+    el("div", { class: "brand-line" }, el("b", { text: d.brand }), tierBadge(d.brand_tier)),
     el("div", { class: "card-name", text: d.title }),
-    colourLine(d),
-    signal(d),
+    priceRow(d),
+    sizeLine(d),
+    el("div", { class: "card-notes" }, signal(d), colourLine(d)),
     extra));
-  const open = () => (onopen ? onopen(d) : openProduct(d.id, d.colours, $(".well", card)));
+  const open = () => (onopen ? onopen(d) : openProduct(d.id, d.colours));
   card.addEventListener("click", open);
   card.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
   return card;
@@ -241,7 +218,15 @@ function dealCard(d, { onopen, selected = false, extra = null } = {}) {
 // Other colours of the same item, folded into this card.
 function colourLine(d) {
   const n = d.colours?.length || 0;
-  return n > 1 ? el("div", { class: "colours-line", text: `${n} colours on sale` }) : null;
+  return n > 1 ? el("div", { class: "colours-line", text: `${n} colours` }) : null;
+}
+
+// The sizes left, with the person's own picked out.
+function sizeLine(d) {
+  if (!d.sizes?.length || d.sizes.length > 14) return null;
+  const mine = mySizesFor(d.category);
+  return el("div", { class: "size-line", "aria-label": `Sizes: ${d.sizes.join(", ")}` },
+    d.sizes.map((s) => el("span", { class: mine.includes(s.toLowerCase()) ? "mine" : "", text: s })));
 }
 
 // One reason to look, not five: the strongest signal a card has.
@@ -259,78 +244,41 @@ function styleText(d) {
     (st.occasions || []).map((o) => status.occasions[o]).filter(Boolean).join(", ")];
 }
 
-function skeletonGrid(n = 8) {
-  return el("div", { class: "grid" }, Array.from({ length: n }, () => el("div", { class: "skeleton" })));
-}
+const skeletons = (n = 12) => Array.from({ length: n }, () => el("div", { class: "skeleton" }));
 
 // ── Deals ───────────────────────────────────────────────────
 
-const ON_RAIL = 14;
-const DEFAULT_FILTERS = {
-  q: "", category: [], store: [], min_discount: 0, min_price: "", max_price: "", fabric: "any",
-  my_sizes: false, premium_only: false, include_storewide: true, style: "", occasion: "", min_tier: "", sort: "score",
-};
-let filters = { ...DEFAULT_FILTERS, ...local.get("df.filters", {}) };
-
-function filterCount() {
-  let n = 0;
-  if (filters.store.length) n++;
-  if (Number(filters.min_discount)) n++;
-  if (Number(filters.min_price) > 0 || Number(filters.max_price) > 0) n++;
-  if (filters.fabric !== "any") n++;
-  if (filters.my_sizes) n++;
-  if (filters.premium_only) n++;
-  if (!filters.include_storewide) n++;
-  if (filters.style) n++;
-  if (filters.occasion) n++;
-  if (filters.min_tier) n++;
-  return n;
-}
-
-function queryString(f, offset = 0) {
-  const p = new URLSearchParams();
-  if (f.q) p.set("q", f.q);
-  f.category.forEach((c) => p.append("category", c));
-  f.store.forEach((s) => p.append("store", s));
-  if (f.brand) p.set("brand", f.brand);
-  for (const k of ["min_discount", "fabric", "style", "occasion", "min_tier", "sort"]) if (f[k] !== "" && f[k] != null) p.set(k, f[k]);
-  // An empty or zero price means no limit.
-  for (const k of ["min_price", "max_price"]) if (Number(f[k]) > 0) p.set(k, Number(f[k]));
-  for (const k of ["my_sizes", "premium_only", "include_storewide"]) p.set(k, f[k]);
-  p.set("limit", 48);
-  p.set("offset", offset);
-  return p.toString();
-}
-
+let filters = { ...structuredClone(DEFAULT_FILTERS), ...local.get("df.filters", {}) };
 const saveFilters = () => local.set("df.filters", { ...filters, category: [] });
-const sizesSet = () => Object.values(status.settings.sizes || {}).some(Boolean);
+const SORTS = [["score", "Best deal"], ["discount", "Biggest discount"], ["price", "Price: low to high"], ["price_desc", "Price: high to low"], ["newest", "Newest"]];
 
-// One-tap filters people reach for most, shown on the page rather than in the sheet.
-const QUICK = [
-  { label: "50%+ off", on: (f) => Number(f.min_discount) >= 50, set: (f, on) => { f.min_discount = on ? 50 : 0; } },
-  { label: "Under $100", on: (f) => Number(f.max_price) === 100 && !Number(f.min_price), set: (f, on) => { f.max_price = on ? 100 : ""; f.min_price = ""; } },
-  { label: "In my sizes", on: (f) => f.my_sizes, set: (f, on) => { f.my_sizes = on; }, needsSizes: true },
-  { label: "Top brands", on: (f) => f.min_tier === "A", set: (f, on) => { f.min_tier = on ? "A" : ""; } },
-  { label: "Premium shops", on: (f) => f.premium_only, set: (f, on) => { f.premium_only = on; } },
-  { label: "Natural fibres", on: (f) => f.fabric === "natural", set: (f, on) => { f.fabric = on ? "natural" : "any"; } },
-];
+function searchBox(onquery) {
+  const input = el("input", { type: "search", placeholder: "Search brands, styles, colours", "aria-label": "Search deals", value: filters.q, enterkeyhint: "search" });
+  const clear = el("button", { type: "button", class: "search-clear", "aria-label": "Clear search", hidden: !filters.q }, icon("xmark"));
+  let debounce;
+  const node = el("label", { class: "searchbar" }, icon("search"), input, clear);
+  node.set = (v) => { input.value = v; clear.hidden = !v; filters.q = v.trim(); onquery(); };
+  input.addEventListener("input", () => {
+    clear.hidden = !input.value;
+    clearTimeout(debounce);
+    debounce = setTimeout(() => node.set(input.value), 250);
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && input.value) { e.stopPropagation(); node.set(""); }
+    if (e.key === "Enter") input.blur();
+  });
+  clear.addEventListener("click", () => { node.set(""); input.focus(); });
+  return node;
+}
 
-// Filters set in the sheet that no quick chip shows, each removable with one tap.
-function activePills(f) {
-  const shopNames = f.store.map((k) => status.stores.find((s) => s.key === k)?.name).filter(Boolean);
-  const disc = Number(f.min_discount);
-  const lo = Number(f.min_price) || 0, hi = Number(f.max_price) || 0;
-  return [
-    f.style && [status.aesthetics[f.style] || f.style, () => { f.style = ""; }],
-    f.occasion && [status.occasions[f.occasion] || f.occasion, () => { f.occasion = ""; }],
-    disc && disc !== 50 && [`${disc}%+ off`, () => { f.min_discount = 0; }],
-    (lo || hi) && !(hi === 100 && !lo) && [lo && hi ? `${money(lo)}–${money(hi)}` : lo ? `From ${money(lo)}` : `Up to ${money(hi)}`,
-      () => { f.min_price = ""; f.max_price = ""; }],
-    f.min_tier && f.min_tier !== "A" && [f.min_tier === "S" ? "S brands" : `${f.min_tier} brands and up`, () => { f.min_tier = ""; }],
-    f.fabric === "stretch" && ["Natural + stretch", () => { f.fabric = "any"; }],
-    !f.include_storewide && ["No store-wide sales", () => { f.include_storewide = true; }],
-    shopNames.length && [shopNames.length === 1 ? shopNames[0] : `${shopNames.length} shops`, () => { f.store = []; }],
-  ].filter(Boolean);
+function noDeals(search, apply) {
+  if (status.empty) return syncingNotice();
+  const picked = activePills(filters, { status, brands: [] }).length;
+  return emptyState("search", "No deals match",
+    filters.q ? `Nothing for “${filters.q}”${picked ? " with these filters" : ""}. Try other words.` : "Try fewer filters or another category.",
+    el("div", { class: "empty-actions" },
+      filters.q && el("button", { class: "btn", onclick: () => search.set("") }, "Clear Search"),
+      picked > 0 && el("button", { class: "btn primary", onclick: () => { clearFilters(filters); apply(); } }, "Clear Filters")));
 }
 
 async function dealsView(params) {
@@ -339,91 +287,63 @@ async function dealsView(params) {
   if (params.get("min_tier")) filters.min_tier = params.get("min_tier");
   saveFilters();
 
-  // A shop link (from Insights) narrows this visit only; saved filters stay as they are.
+  // A shop or brand link narrows this visit only; saved filters stay as they are.
+  let brands = [];
+  if (params.get("brand")) brands = await brandList();
   const shop = status.stores.find((s) => s.key === params.get("store"));
-  const brand = params.get("brand") && (await api("/brands")).brands.find((b) => b.key === params.get("brand"));
-  const only = brand ? { brand: brand.key } : shop ? { store: [shop.key] } : {};
+  const brand = brands.find((b) => b.key === params.get("brand"));
+  const only = brand ? { brand: [brand.key], min_tier: "" } : shop ? { store: [shop.key] } : {};
   const title = brand?.name || shop?.name || cat || "Deals";
-  const grid = el("div", { class: "grid" });
-  const meta = el("div", { class: "result-meta" });
+
+  const grid = el("div", { class: "grid" }, skeletons());
   const more = el("div", { class: "load-more" });
   const extraBox = el("div");
-  const hero = el("div", { class: "lead" });
-  const bestLabel = title === "Deals" ? "Today’s best deal" : `Today’s best in ${title}`;
-  const refine = el("div", { class: "scroller refine", role: "toolbar", "aria-label": "Quick filters" });
-
-  const search = el("input", { type: "search", placeholder: "Search brands, styles, colours", "aria-label": "Search deals", value: filters.q, enterkeyhint: "search" });
-  const clearSearch = el("button", { type: "button", class: "search-clear", "aria-label": "Clear search", hidden: !filters.q }, icon("xmark"));
-  let debounce;
-  const setQuery = (v) => { filters.q = v.trim(); saveFilters(); load(); };
-  search.addEventListener("input", () => {
-    clearSearch.hidden = !search.value;
-    clearTimeout(debounce);
-    debounce = setTimeout(() => setQuery(search.value), 250);
-  });
-  search.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && search.value) { e.stopPropagation(); search.value = ""; clearSearch.hidden = true; setQuery(""); }
-    if (e.key === "Enter") search.blur();
-  });
-  clearSearch.addEventListener("click", () => { search.value = ""; clearSearch.hidden = true; setQuery(""); search.focus(); });
-
-  const chips = el("div", { class: "scroller cats" },
-    el("a", { class: "chip", href: "#/deals", "aria-pressed": String(!cat), text: "All" }),
-    status.categories.map((c) => el("a", { class: "chip", href: `#/deals?category=${encodeURIComponent(c)}`, "aria-pressed": String(c === cat), text: c })));
-  // Keep the chosen category in view when the row scrolls.
-  requestAnimationFrame(() => chips.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "center" }));
-
-  const sortSel = el("select", { "aria-label": "Sort by" },
-    [["score", "Best deal"], ["discount", "Biggest discount"], ["price", "Price: low to high"], ["price_desc", "Price: high to low"], ["newest", "Newest"]]
-      .map(([v, t]) => el("option", { value: v, text: t, selected: v === filters.sort })));
-  sortSel.addEventListener("change", () => { filters.sort = sortSel.value; saveFilters(); load(); });
-
+  const count = el("span", { class: "page-count", "aria-live": "polite" });
+  const pills = el("div", { class: "pills" });
   const apply = () => { saveFilters(); load(); };
-  function drawRefine() {
-    const n = filterCount();
-    const all = el("button", { type: "button", class: "chip filters-chip", "aria-haspopup": "dialog", onclick: () => openFilters(load) },
-      icon("sliders"), "Filters", n ? el("span", { class: "count", text: n }) : null);
-    const quick = QUICK.map((q) => {
-      const on = q.on(filters);
-      return el("button", { type: "button", class: "chip", "aria-pressed": String(on), onclick: () => {
-        if (q.needsSizes && !on && !sizesSet()) { toast("Add your sizes in Stores first"); location.hash = "#/stores"; return; }
-        q.set(filters, !on); apply();
-      } }, q.label);
-    });
-    const pills = activePills(filters).map(([label, clear]) =>
-      el("button", { type: "button", class: "chip removable", "aria-label": `Remove filter: ${label}`, onclick: () => { clear(); apply(); } },
-        label, icon("xmark")));
-    const reset = n ? el("button", { type: "button", class: "chip plain", onclick: () => {
-      Object.assign(filters, { ...DEFAULT_FILTERS, q: filters.q, sort: filters.sort, category: filters.category }); apply();
-    } }, "Clear all") : null;
-    const tierList = el("a", { class: "chip", href: "#/brands" }, icon("check-seal"), "Tier list");
-    refine.replaceChildren(...[all, tierList, ...pills, ...quick, reset].filter(Boolean));
+  const search = searchBox(apply);
+  const sort = el("select", { class: "select", "aria-label": "Sort by" }, SORTS.map(([v, t]) => el("option", { value: v, text: t, selected: v === filters.sort })));
+  sort.addEventListener("change", () => { filters.sort = sort.value; apply(); });
+
+  const panels = new Set();
+  let counts = null, offset = 0, total = 0, request = 0, loading = false;
+  const shown = []; // every deal in the grid, for stepping through them in the sheet
+  const newPanel = () => {
+    const panel = filterPanel({ filters, status, category: cat, only, onchange: apply });
+    panel.name(brands);
+    panel.draw(counts);
+    panels.add(panel);
+    return panel;
+  };
+  const side = newPanel();
+  if (!brands.length) brandList().then((list) => { brands = list; panels.forEach((p) => p.name(list)); drawPills(); }).catch(() => {});
+
+  // On a phone the same panel opens in a sheet.
+  const done = el("button", { type: "button", class: "btn primary large", onclick: closeSheet });
+  const drawDone = () => { done.textContent = `Show ${total.toLocaleString()} ${total === 1 ? "Deal" : "Deals"}`; };
+  const filterBtn = el("button", { type: "button", class: "btn filter-btn", "aria-haspopup": "dialog", onclick: () => {
+    drawDone();
+    openSheet("Filters", [newPanel(), el("div", { class: "sheet-foot" }, done)], "filter-sheet");
+  } });
+
+  function drawPills() {
+    const active = activePills(filters, { status, brands });
+    filterBtn.replaceChildren(icon("sliders"), "Filters", active.length ? el("span", { class: "badge-count", text: active.length }) : "");
+    pills.replaceChildren(
+      ...(brand || shop ? [el("a", { class: "pill-btn", href: "#/deals", "aria-label": `Remove filter: ${title}` }, title, icon("xmark"))] : []),
+      ...active.map(([label, undo]) => el("button", { type: "button", class: "pill-btn", "aria-label": `Remove filter: ${label}`, onclick: () => { undo(); apply(); } }, label, icon("xmark"))),
+      ...(active.length > 1 ? [el("button", { type: "button", class: "text-btn", onclick: () => { clearFilters(filters); apply(); } }, "Clear all")] : []));
   }
 
-  const subtitle = el("p", { class: "subtitle deals-sub" });
-  function subtitleText() {
-    const n = status.stores.filter((s) => s.kind !== "search" && s.products).length;
-    const styled = [status.aesthetics[filters.style], status.occasions[filters.occasion] && `for ${status.occasions[filters.occasion].toLowerCase()}`].filter(Boolean).join(" ");
-    if (brand) return `${brand.name} on sale${brand.tier ? `, ${brand.tier} tier` : ""}, best value first.`;
-    if (shop) return `Everything marked down at ${shop.name}, best value first.`;
-    if (cat) return `Marked-down ${cat.toLowerCase()} from ${n} shops, best value first.`;
-    return styled ? `${styled} markdowns from ${n} shops, ranked by real value.` : `The best markdowns from ${n} shops, ranked by real value.`;
-  }
-
-  // Later requests win: typing fast or tapping chips never shows stale results.
-  let offset = 0, total = 0, request = 0, loading = false;
+  // Later requests win: typing fast or picking filters never shows stale results.
   async function load(append = false) {
     const mine = ++request;
     loading = true;
-    drawRefine();
-    subtitle.textContent = subtitleText();
-    if (!append) {
+    drawPills();
+    if (append) more.replaceChildren(el("span", { class: "spinner" }));
+    else {
       offset = 0;
       grid.setAttribute("aria-busy", "true");
-      grid.replaceChildren(...skeletonGrid().children);
-      more.replaceChildren();
-    } else {
-      more.replaceChildren(el("span", { class: "spinner" }));
     }
     let r;
     try {
@@ -431,35 +351,26 @@ async function dealsView(params) {
     } catch (err) {
       if (mine !== request) return;
       loading = false;
-      (append ? more : grid).replaceChildren(el("div", { class: "error-card", style: "grid-column:1/-1" }, err.message, " ",
-        el("button", { class: "text-btn", onclick: () => load(append) }, "Try Again")));
+      (append ? more : grid).replaceChildren(el("div", { class: "error-card" }, err.message, " ", el("button", { class: "text-btn", onclick: () => load(append) }, "Try Again")));
       return;
+    } finally {
+      if (mine === request) grid.removeAttribute("aria-busy");
     }
     if (mine !== request) return;
     loading = false;
-    total = r.total;
-    grid.removeAttribute("aria-busy");
-    // Unfiltered, the page leads with its best deals out on the rail.
-    const lead = !filters.q && !filterCount() && filters.sort === "score" && r.items.length > 4;
-    if (!append) hero.replaceChildren(lead ? stage(r.items.slice(0, ON_RAIL), { best: bestLabel, open: (d) => openProduct(d.id, d.colours) }) : "");
-    const cards = r.items.map((d) => dealCard(d));
+    ({ total, counts } = r);
+    panels.forEach((p) => p.draw(counts));
+    drawDone();
+    count.textContent = `${total.toLocaleString()} ${total === 1 ? "deal" : "deals"}`;
+    if (!append) shown.length = 0;
+    const cards = r.items.map((d, i) => dealCard(d, { onopen: () => openProduct(d.id, d.colours, { list: shown, at: shown.indexOf(d, i) }) }));
+    shown.push(...r.items);
     if (append) grid.append(...cards); else grid.replaceChildren(...cards);
+    if (!append && scrollY > shopFloor.offsetTop) scrollTo(0, shopFloor.offsetTop - 60);
     offset += r.items.length;
-    meta.replaceChildren(
-      el("span", { class: "count", "aria-live": "polite", text: `${r.total.toLocaleString()} ${r.total === 1 ? "deal" : "deals"}` }),
-      el("label", { class: "sort" }, el("span", { class: "sort-label", text: "Sort" }), sortSel));
-    more.replaceChildren(offset < r.total
-      ? el("button", { class: "btn", onclick: () => load(true) }, `Show More · ${(r.total - offset).toLocaleString()} left`)
-      : r.total > 12 ? el("p", { class: "end-note", text: "That’s everything. Try another category or fewer filters for more." }) : "");
-    if (!r.total) {
-      grid.replaceChildren(el("div", { style: "grid-column:1/-1" }, status.empty
-        ? syncingNotice()
-        : emptyState("search", "No deals match", filters.q ? `Nothing for “${filters.q}”${filterCount() ? " with these filters" : ""}. Try other words.` : "Try fewer filters or another category.",
-          el("div", { class: "empty-actions" },
-            filters.q ? el("button", { class: "btn", onclick: () => { search.value = ""; clearSearch.hidden = true; setQuery(""); } }, "Clear Search") : null,
-            filterCount() ? el("button", { class: "btn primary", onclick: () => { Object.assign(filters, { ...DEFAULT_FILTERS, q: filters.q, sort: filters.sort }); apply(); } }, "Clear Filters") : null))));
-    }
-    renderExtraPrompt();
+    more.replaceChildren(offset < total ? el("button", { class: "btn", onclick: () => load(true) }, `Show More · ${(total - offset).toLocaleString()} left`) : "");
+    if (!total) grid.replaceChildren(noDeals(search, apply));
+    extraPrompt([filters.q, cat].filter(Boolean).join(" "), extraBox);
   }
 
   // Load the next page as the end of the grid comes into view.
@@ -470,27 +381,16 @@ async function dealsView(params) {
   }, { rootMargin: "900px 0px" });
   io.observe(sentinel);
 
-  function renderExtraPrompt() {
-    const q = [filters.q, cat].filter(Boolean).join(" ");
-    extraBox.replaceChildren();
-    if (!q || !status.extra) return;
-    extraBox.append(el("div", { class: "group", style: "margin-top:24px" },
-      el("button", { class: "row", style: "width:100%;border:0;background:none;cursor:pointer;text-align:left", onclick: () => runExtra(q, extraBox) },
-        el("div", { class: "badge-icon", style: "width:30px;height:30px;border-radius:7px;background:var(--tape);color:var(--on-tape);display:grid;place-items:center" }, icon("search")),
-        el("div", { class: "grow" }, el("span", { text: `Search Country Road for “${q}”` }),
-          el("span", { class: "sub", text: `Paid search · ${status.extra_used_today} of ${status.extra_cap} used today · cached for a day` })),
-        icon("chevron", "chev"))));
-  }
-
-  subtitle.textContent = subtitleText();
-  show(page(title, { aside: refreshControl(), lead: hero },
-    subtitle,
-    storageNotice(),
-    isSyncing() && status.empty ? syncingNotice() : null,
-    el("div", { class: "toolbar" },
-      el("div", { class: "search-row" }, el("label", { class: "searchbar" }, icon("search"), search, clearSearch)),
-      chips),
-    refine, meta, grid, sentinel, more, extraBox));
+  const chips = el("nav", { class: "scroller cats", "aria-label": "Categories" },
+    [null, ...status.categories].map((c) => el("a", { class: "chip", href: c ? `#/deals?category=${encodeURIComponent(c)}` : "#/deals", "aria-current": c === cat ? "page" : null, text: c || "All" })));
+  const shopFloor = el("div", { class: "shop-floor" },
+    el("aside", { class: "shop-side", "aria-label": "Filters" }, side),
+    el("div", { class: "shop-main" },
+      el("div", { class: "toolbar" }, search, filterBtn, sort),
+      chips, pills, grid, sentinel, more, extraBox));
+  show(page(title, { note: count }, storageNotice(), isSyncing() && status.empty ? syncingNotice() : null, shopFloor));
+  const current = chips.querySelector("[aria-current]");
+  if (current) chips.scrollLeft = current.offsetLeft - 60;
   load();
   if (isSyncing()) {
     poll = setInterval(async () => {
@@ -498,6 +398,17 @@ async function dealsView(params) {
       if (!isSyncing()) { clearInterval(poll); load(); }
     }, 5000);
   }
+}
+
+// The paid search, offered only once there is something to search for.
+function extraPrompt(q, box) {
+  box.replaceChildren();
+  if (!q || !status.extra) return;
+  box.append(el("div", { class: "group" },
+    el("button", { class: "row row-btn", onclick: () => runExtra(q, box) }, icon("search"),
+      el("div", { class: "grow" }, el("span", { text: `Search Country Road for “${q}”` }),
+        el("span", { class: "sub", text: `Paid search · ${status.extra_used_today} of ${status.extra_cap} used today · cached for a day` })),
+      icon("chevron", "chev"))));
 }
 
 // "/" jumps to search on the Deals page, as on most sites with a search box.
@@ -527,63 +438,6 @@ async function runExtra(q, box) {
   }
 }
 
-function openFilters(onapply) {
-  const draft = structuredClone(filters);
-  const feeds = status.stores.filter((s) => s.kind !== "search");
-  const storeChips = el("div", { class: "chips" }, feeds.map((s) => {
-    const chip = el("button", { type: "button", class: "chip", "aria-pressed": String(draft.store.includes(s.key)), text: s.name });
-    chip.addEventListener("click", () => {
-      draft.store = draft.store.includes(s.key) ? draft.store.filter((k) => k !== s.key) : [...draft.store, s.key];
-      chip.setAttribute("aria-pressed", String(draft.store.includes(s.key)));
-    });
-    return chip;
-  }));
-  const priceInput = (key, label) => {
-    const input = el("input", { type: "number", inputmode: "numeric", min: 0, step: 10, placeholder: "Any", value: Number(draft[key]) > 0 ? draft[key] : "", "aria-label": label });
-    input.addEventListener("input", () => { draft[key] = input.value; });
-    return input;
-  };
-  const minPrice = priceInput("min_price", "Minimum price");
-  const maxPrice = priceInput("max_price", "Maximum price");
-  const sizesSet = Object.values(status.settings.sizes).some(Boolean);
-
-  openSheet("Filters", [
-    el("div", { class: "group-label", text: "Style" }),
-    el("div", { class: "group" },
-      el("div", { class: "row stack" }, el("span", { class: "row-label", text: "Look" }),
-        choiceChips(status.aesthetics, draft.style, (v) => { draft.style = v; })),
-      el("div", { class: "row stack" }, el("span", { class: "row-label", text: "Occasion" }),
-        choiceChips(status.occasions, draft.occasion, (v) => { draft.occasion = v; }))),
-    el("div", { class: "group-label", text: "Discount" }),
-    el("div", { class: "group" },
-      el("div", { class: "row stack" }, segmented("f-disc", [[0, "Any"], [20, "20%+"], [30, "30%+"], [50, "50%+"]], draft.min_discount, (v) => { draft.min_discount = Number(v); }, "wide")),
-      el("div", { class: "row" }, el("div", { class: "grow" }, "Include store-wide sales", el("span", { class: "sub", text: "Shops that mark most of their range down" })),
-        toggle(draft.include_storewide, (v) => { draft.include_storewide = v; }, "Include store-wide sales"))),
-    el("div", { class: "group-label", text: "Price and fit" }),
-    el("div", { class: "group" },
-      el("div", { class: "row" }, el("span", { text: "From" }), el("span", { class: "money-field" }, "$", minPrice)),
-      el("div", { class: "row" }, el("span", { text: "Up to" }), el("span", { class: "money-field" }, "$", maxPrice)),
-      el("div", { class: "row" }, el("div", { class: "grow" }, "In my sizes", el("span", { class: "sub", text: sizesSet ? "Uses the sizes saved in Stores" : "Set your sizes in Stores first" })),
-        toggle(draft.my_sizes, (v) => { draft.my_sizes = v; }, "In my sizes"))),
-    el("div", { class: "group-label", text: "Fabric" }),
-    el("div", { class: "group" }, el("div", { class: "row stack" },
-      segmented("f-fab", [["any", "Any"], ["stretch", "Natural + stretch"], ["natural", "Natural only"]], draft.fabric, (v) => { draft.fabric = v; }, "wide"))),
-    el("div", { class: "group-label", text: "Brand tier" }),
-    el("div", { class: "group" }, el("div", { class: "row stack" },
-      segmented("f-tier", [["", "Any"], ["C", "C+"], ["B", "B+"], ["A", "A+"], ["S", "S"]], draft.min_tier, (v) => { draft.min_tier = v; }, "wide"))),
-    el("p", { class: "group-footer", text: "How well regarded the brand is. See and change the ranks in Brands." }),
-    el("div", { class: "group-label", text: "Shops" }),
-    el("div", { class: "group" },
-      el("div", { class: "row" }, el("div", { class: "grow" }, "Premium shops only", el("span", { class: "sub", text: "M.J. Bale, P. Johnson, Harrolds, Aquila, Venroy, Bassike, Calibre" })),
-        toggle(draft.premium_only, (v) => { draft.premium_only = v; }, "Premium shops only")),
-      el("div", { class: "row stack" }, storeChips)),
-    el("p", { class: "group-footer", text: "Pick shops to limit results to them. None picked means all." }),
-    el("div", { class: "form-actions", style: "display:grid;grid-template-columns:auto 1fr;gap:10px" },
-      el("button", { class: "btn", onclick: () => { Object.assign(filters, { ...DEFAULT_FILTERS, q: filters.q, sort: filters.sort, category: filters.category }); local.set("df.filters", { ...filters, category: [] }); closeSheet(); onapply(); } }, "Reset"),
-      el("button", { class: "btn primary", onclick: () => { Object.assign(filters, draft); local.set("df.filters", { ...filters, category: [] }); closeSheet(); onapply(); } }, "Show Deals")),
-  ]);
-}
-
 // ── Product sheet ───────────────────────────────────────────
 
 function mySizesFor(category) {
@@ -601,7 +455,7 @@ function colourPicker(colours, currentId) {
     return el("button", {
       type: "button", class: `swatch${on ? " on" : ""}`, role: "listitem", "aria-current": on ? "true" : null,
       "aria-label": `${titleCase(c.colour) || "Colour"}, ${money(c.price)}`,
-      onclick: () => { if (!on) openProduct(c.id, colours); },
+      onclick: () => { if (!on) openProduct(c.id, colours, trail); },
     },
     src ? el("img", { src, alt: "", loading: "lazy", referrerpolicy: "no-referrer" }) : el("span", { class: "swatch-ph" }, icon("shirt")),
     el("span", { class: "swatch-name", text: titleCase(c.colour) || "—" }),
@@ -619,27 +473,39 @@ function whyScore(d) {
   ].filter(Boolean);
 }
 
-// `from` is the picture that was tapped: it grows into the one in the sheet.
+// `trail` is the list the item was opened from, so the sheet can step along it.
+let trail = null;
 async function openProduct(id, colours = null, from = null) {
   let d;
+  trail = from;
   try { d = await api(`/products/${encodeURIComponent(id)}`); } catch (err) { toast(err.message); return; }
-  if (from && document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    from.style.viewTransitionName = "piece";
-    // The sheet must be up before the live check, which only updates an open one.
-    await document.startViewTransition(() => {
-      from.style.viewTransitionName = "";
-      showProduct(d, colours);
-    }).updateCallbackDone;
-  } else showProduct(d, colours);
-  checkLive(d, (fresh) => showProduct(fresh, colours));
+  if (from !== trail) return; // stepped on while loading
+  showProduct(d, colours);
+  checkLive(d, (fresh) => {
+    showProduct(fresh, colours);
+    if (soldOut(fresh)) document.querySelectorAll(`.card[data-id="${CSS.escape(id)}"]`).forEach((c) => c.classList.add("gone"));
+  });
+}
+
+function step(by) {
+  const next = trail?.list[trail.at + by];
+  if (next) openProduct(next.id, next.colours, { list: trail.list, at: trail.at + by });
+}
+document.addEventListener("keydown", (e) => {
+  const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+  if (by && trail && $("#sheet .detail") && !$("#sheet").hidden) step(by);
+});
+
+function stepper() {
+  if (!trail || trail.list.length < 2) return null;
+  const arrow = (by, label) => el("button", { type: "button", class: `icon-btn${by < 0 ? " back" : ""}`, "aria-label": label, disabled: !trail.list[trail.at + by], onclick: () => step(by) }, icon("chevron"));
+  return el("div", { class: "stepper" }, arrow(-1, "Previous deal"), arrow(1, "Next deal"));
 }
 
 function showProduct(d, colours) {
   const url = safeUrl(d.url);
-  const pct = offPct(d);
   const fav = favButton(d);
   fav.className = `btn${d.saved ? " on" : ""}`;
-  fav.style.position = "static";
   const copy = el("button", { class: "btn", "aria-label": "Copy link", title: "Copy link" }, icon("link"));
   copy.addEventListener("click", async () => {
     try { await navigator.clipboard.writeText(d.url); toast("Link copied"); } catch { toast("Couldn’t copy"); }
@@ -664,37 +530,30 @@ function showProduct(d, colours) {
 
   const saved = d.saved_price != null && d.price !== d.saved_price
     ? `${d.price < d.saved_price ? "Down" : "Up"} ${money(Math.abs(d.price - d.saved_price))} since you saved it` : d.saving > 0 && `You save ${money(d.saving)}`;
+  const gone = soldOut(d);
+  const label = (text) => el("h3", { class: "detail-label", text });
   openSheet(null, [el("div", { class: "detail", "data-product": d.id },
     el("div", { class: "detail-photo" }, el("div", { class: "well" }, imageWell(d, 1200))),
     el("div", { class: "detail-body" },
-      el("div", { class: "brand-line" }, tierBadge(d.brand_tier), el("b", { text: d.brand }), d.brand !== d.store_name && el("span", { text: `at ${d.store_name}` })),
+      el("div", { class: "brand-line" }, el("b", { text: d.brand }), tierBadge(d.brand_tier), d.brand !== d.store_name && el("span", { text: `at ${d.store_name}` })),
       el("h2", { id: "sheet-title", text: d.title }),
-      el("div", { class: "detail-price" },
-        el("span", { class: "price", text: money(d.price) }),
-        (d.was_price || d.prev_price) && el("span", { class: "was", text: money(d.was_price || d.prev_price) }),
-        soldOut(d) ? el("span", { class: "pill gone", text: "Sold out" }) : pct > 0 && el("span", { class: "off", text: `${pct}% off` })),
-      tapeLine(d),
-      saved && el("p", { class: "detail-saving", text: saved }),
+      priceRow(d),
+      gone ? el("p", { class: "detail-gone", text: `Sold out at ${d.store_name}` }) : saved && el("p", { class: "detail-saving", text: saved }),
       d.badges.length > 0 && el("div", { class: "badges" }, badges(d)),
       el("div", { class: "detail-actions" },
-        url ? el("a", { class: "btn primary", href: url, target: "_blank", rel: "noopener noreferrer" }, `Buy at ${d.store_name}`, icon("arrow-up-right")) : el("span"),
+        url && el("a", { class: `btn large${gone ? "" : " primary"}`, href: url, target: "_blank", rel: "noopener noreferrer" }, `${gone ? "Check" : "Buy"} at ${d.store_name}`, icon("arrow-up-right")),
         fav, copy),
-      colours?.length > 1 && el("div", { class: "group-label", text: `${colours.length} colours on sale` }),
-      colourPicker(colours, d.id),
-      el("div", { class: "group-label", text: `Deal score: ${d.label.toLowerCase()}` }),
-      scoreTape(d.score),
-      why.length > 0 && el("p", { class: "group-footer", text: `${why.join(", ")}.`.replace(/^./, (c) => c.toUpperCase()) }),
-      d.sizes.length > 0 && el("div", { class: "group-label", text: "Sizes in stock" }),
-      d.sizes.length > 0 && el("div", { class: "size-chips" },
-        d.sizes.map((s) => el("span", { class: mine.includes(s.toLowerCase()) ? "mine" : "", text: s }))),
-      !d.sizes.length && !soldOut(d) && d.category !== "Accessories" && el("p", { class: "group-footer", text: `Sizes not stated. Check your size at ${d.store_name}.` }),
-      d.history.length > 0 && el("div", { class: "group-label", text: "Price history" }),
-      d.history.length > 0 && el("div", { class: "group" }, sparkline(d.history, d.price)
-        || el("div", { class: "row", text: "We’ll chart this price as it changes." })),
-      el("div", { class: "group-label", text: "Details" }),
-      el("div", { class: "group" }, facts.map(([k, v]) => el("div", { class: "row" }, el("span", { text: k }), el("span", { class: "value", text: v }))))))], "wide");
+      colours?.length > 1 && [label(`${colours.length} colours on sale`), colourPicker(colours, d.id)],
+      !gone && d.sizes.length > 0 && [label("Sizes in stock"), el("div", { class: "size-chips" },
+        d.sizes.map((s) => el("span", { class: mine.includes(s.toLowerCase()) ? "mine" : "", text: s })))],
+      !d.sizes.length && !gone && d.category !== "Accessories" && el("p", { class: "group-footer", text: `Sizes not stated. Check your size at ${d.store_name}.` }),
+      label("Is it a good deal?"),
+      el("div", { class: "score" }, el("b", { text: d.score }), el("div", {}, el("span", { text: d.label }), el("div", { class: "meter" }, el("i", { style: `width:${d.score}%` })))),
+      why.length > 0 && el("ul", { class: "why" }, why.map((w) => el("li", {}, icon("check"), w[0].toUpperCase() + w.slice(1)))),
+      d.history.length > 0 && [label("Price history"), sparkline(d.history, d.price) || el("p", { class: "group-footer", text: "We’ll chart this price as it changes." })],
+      label("Details"),
+      el("dl", { class: "facts" }, facts.map(([k, v]) => [el("dt", { text: k }), el("dd", { text: v })]))))], "wide", stepper());
 }
-
 
 // ── Outfit ──────────────────────────────────────────────────
 
@@ -715,7 +574,7 @@ function outfitView() {
   budget.addEventListener("input", sync);
   sync();
 
-  const results = el("div");
+  const results = el("div", {}, emptyState("sparkles", "Your outfit appears here", "Describe a look or pick one, set a budget, then build it."));
   const go = el("button", { type: "submit", class: "btn primary large" }, icon("sparkles"), "Build Outfit");
 
   const formEl = el("form", {},
@@ -752,7 +611,7 @@ function outfitView() {
     local.set("df.outfit", body);
     go.disabled = true;
     results.replaceChildren(el("div", { class: "result-meta" }, el("span", { class: "spinner" }), el("span", { text: body.use_ai ? "Reading your brief…" : "Picking pieces…" })));
-    results.scrollIntoView({ behavior: "smooth", block: "start" });
+    reveal(results);
     try {
       renderOutfit(await api("/outfit", { method: "POST", body: JSON.stringify(body) }), results);
     } catch (err) {
@@ -762,10 +621,10 @@ function outfitView() {
   });
 
   const photo = photoGroup({ status, results, options: () => ({ ...form, budget: Number(budget.value) }), onresult: (r) => { renderOutfit(r, results); refreshStatus(); } });
-  show(page("Outfit", { narrow: true },
-    el("p", { class: "subtitle", text: "Describe a look, or pick one, and set a budget. You get up to three outfits that go together, mixing shops, with alternatives for every piece." }),
-    el("div", { class: "chips" }, el("a", { class: "chip", href: "#/wardrobe" }, icon("shirt"), "Build a Wardrobe")),
-    storageNotice(), status.empty ? syncingNotice() : null, formEl, ...photo, results));
+  show(page("Outfit", { actions: [el("a", { class: "btn", href: "#/wardrobe" }, icon("shirt"), "Build a Wardrobe")] },
+    el("p", { class: "subtitle", text: "Describe a look, or pick one, and set a budget. You get up to three outfits that go together, with other options for every piece." }),
+    storageNotice(), status.empty ? syncingNotice() : null,
+    el("div", { class: "bench" }, el("div", {}, formEl, ...photo), results)));
 }
 
 function renderOutfit(r, box) {
@@ -784,7 +643,7 @@ function renderOutfit(r, box) {
         el("div", { class: "meter" }, el("i", { style: `width:${Math.min(100, (total / r.budget) * 100)}%;${total > r.budget ? "background:var(--red)" : ""}` })),
         el("div", { class: "meter-caption", text: total > r.budget ? `${money(total - r.budget)} over budget` : `${money(r.budget - total)} left · ${chosen.length} pieces from ${shops} ${shops === 1 ? "shop" : "shops"}` })),
       el("div", {}, el("div", { class: "k", text: "You save" }), el("div", { class: `v${saved ? " green" : ""}`, text: money(saved) })),
-      el("div", {}, el("div", { class: "k", text: "Read by" }), el("div", { class: "v", style: "font-size:22px", text: { ai: "AI", preset: "Preset", keywords: "Your list" }[r.plan.source] })));
+      el("div", {}, el("div", { class: "k", text: "Read by" }), el("div", { class: "v", text: { ai: "AI", preset: "Preset", keywords: "Your list" }[r.plan.source] })));
   };
 
   const draws = [];
@@ -794,7 +653,7 @@ function renderOutfit(r, box) {
       const pick = picks[i];
       const options = [pick, s.pick, ...s.alternates].filter(Boolean).filter((d, j, a) => a.findIndex((x) => x.id === d.id) === j);
       body.replaceChildren(
-        pick ? dealCard(pick) : el("div", { class: "error-card", text: "Nothing fits the budget and sizes. Alternatives are on the right." }),
+        pick ? dealCard(pick) : el("div", { class: "error-card", text: "Nothing fits the budget and sizes. Try one of the others." }),
         options.length > 1 ? el("div", {},
           el("div", { class: "alts-label", text: "Tap to swap" }),
           el("div", { class: "alts" }, options.map((d) => dealCard(d, {
@@ -810,7 +669,7 @@ function renderOutfit(r, box) {
   const drawAll = () => { draws.forEach((d) => d()); drawSummary(); };
   drawAll();
 
-  const switcher = looks.length > 1 ? el("div", { class: "row stack", style: "padding:0;margin:0 0 16px" },
+  const switcher = looks.length > 1 ? el("div", { class: "look-switch" },
     segmented("o-look", looks.map((l, i) => [i, `Look ${i + 1} · ${money(l.total)}`]), 0, (v) => { picks = [...looks[Number(v)].picks]; drawAll(); }, "wide")) : null;
 
   const extraBox = el("div");
@@ -818,7 +677,7 @@ function renderOutfit(r, box) {
     el("div", { class: "section-title", text: looks.length > 1 ? `${looks.length} outfits` : "Your outfit" }),
     switcher, summary, ...slots,
     status.extra && el("div", { class: "group", style: "margin-top:28px" },
-      el("button", { class: "row", style: "width:100%;border:0;background:none;cursor:pointer;text-align:left", onclick: () => runExtra(`${r.plan.look} ${r.slots.map((s) => s.slot.category).slice(0, 2).join(" ")}`, extraBox) },
+      el("button", { class: "row row-btn", onclick: () => runExtra(`${r.plan.look} ${r.slots.map((s) => s.slot.category).slice(0, 2).join(" ")}`, extraBox) },
         el("span", { class: "grow", text: "Also check Country Road" }), icon("chevron", "chev"))),
     extraBox,
   ].filter(Boolean));
@@ -835,7 +694,7 @@ async function savedView() {
   }
   const down = items.filter((d) => d.change < 0);
   const cards = items.map((d) => dealCard(d, {
-    extra: d.change ? el("div", { class: `change ${d.change < 0 ? "down" : "up"}`, style: "margin-top:6px;font-size:13px",
+    extra: d.change ? el("div", { class: `change ${d.change < 0 ? "down" : "up"}`,
       text: `${d.change < 0 ? "↓" : "↑"} ${money(Math.abs(d.change))} since saved` })
       : !d.active ? el("div", { class: "reason", text: "No longer listed" }) : null,
   }));
@@ -862,10 +721,8 @@ function storesView() {
 
   const feeds = status.stores.filter((s) => s.kind !== "search");
   const searched = status.stores.filter((s) => s.kind === "search");
-  const syncBtn = el("button", { class: "text-btn", disabled: isSyncing(), onclick: refreshAll },
-    icon("refresh"), isSyncing() ? "Updating…" : "Update Now");
 
-  show(page("Stores", { narrow: true, actions: [syncBtn] },
+  show(page("Stores", { narrow: true },
     el("p", { class: "subtitle", text: "Deal Finder reads these shops’ public catalogues for free and records every price change." }),
     el("div", { class: "group-label", text: "My sizes" }),
     el("div", { class: "group" }, inputs.map(([g, input]) =>
@@ -879,26 +736,26 @@ function storesView() {
           el("span", { text: s.name }),
           el("span", { class: "sub", text: s.ok === false ? `Couldn’t update: ${s.error || "unknown error"}`
             : `${s.products.toLocaleString()} items · ${s.on_sale.toLocaleString()} marked down${s.storewide ? " (store-wide)" : ""} · ${ago(s.synced_at)}` })),
-        el("span", { class: "value", style: "font-size:13px", text: s.tier === "premium" ? "Premium" : "Mid" })))),
+        el("span", { class: "value", text: s.tier === "premium" ? "Premium" : "Mid" })))),
     ...detailsGroup(),
     el("div", { class: "group-label", text: "Searched on request · paid" }),
     el("div", { class: "group" }, searched.map((s) =>
-      el("div", { class: "row" }, el("span", { class: "grow", text: s.name }), el("span", { class: "value", style: "font-size:13px", text: status.extra ? "Ready" : "Needs key" })))),
+      el("div", { class: "row" }, el("span", { class: "grow", text: s.name }), el("span", { class: "value", text: status.extra ? "Ready" : "Needs key" })))),
     el("p", { class: "group-footer", text: status.extra
       ? `These shops block catalogue reads. Search them from Deals or Outfit through Serper, about A$0.002 a search. ${status.extra_used_today} of ${status.extra_cap} searches used today.`
       : "These shops block catalogue reads. Add SERPER_API_KEY to .env to search them on request (free for the first 2,500 searches)." }),
     el("div", { class: "group-label", text: "AI" }),
     el("div", { class: "group" },
       el("div", { class: "row" }, el("span", { class: "grow", text: "Read briefs with Claude" }),
-        el("span", { class: "value", style: "font-size:13px", text: status.ai ? status.ai_model : "Needs ANTHROPIC_API_KEY or OPENROUTER_API_KEY" })),
+        el("span", { class: "value", text: status.ai ? status.ai_model : "Needs ANTHROPIC_API_KEY or OPENROUTER_API_KEY" })),
       el("div", { class: "row" }, el("div", { class: "grow" }, "Style labels",
         el("span", { class: "sub", text: status.labels?.ai
           ? `${status.labels.labelled.toLocaleString()} of ${status.labels.total.toLocaleString()} items labelled by ${status.labels.model} · ${status.labels.used_today.toLocaleString()} of ${status.labels.cap.toLocaleString()} today`
           : "Free rules label every item. Add OPENROUTER_API_KEY for sharper labels." })),
-        el("span", { class: "value", style: "font-size:13px", text: status.labels?.ai ? "Paid" : "Free" }))),
+        el("span", { class: "value", text: status.labels?.ai ? "Paid" : "Free" }))),
     status.labels?.ai && el("p", { class: "group-footer", text: "New items are labelled once as shops update, about US$0.0001 each, capped per day. Anything not yet labelled uses the free rules." }),
     status.signed_in && el("div", { class: "group", style: "margin-top:28px" },
-      el("button", { class: "row", style: "width:100%;border:0;background:none;cursor:pointer;color:var(--red);font-size:17px",
+      el("button", { class: "row row-btn danger",
         onclick: async () => { await api("/logout", { method: "POST" }); location.href = "/login"; } }, "Sign Out")),
   ));
   if (status.syncing) {
@@ -917,12 +774,12 @@ async function route() {
   const [path, qs] = location.hash.slice(2).split("?");
   const params = new URLSearchParams(qs || "");
   if (path === "foryou") return foryouView({ page, show, dealCard, openProduct, refreshStatus, status: () => status });
-  if (path === "brands") return brandsView({ page, show, refreshControl });
+  if (path === "brands") return brandsView({ page, show });
   if (path === "outfit") return outfitView();
   if (path === "wardrobe") return wardrobeView({ page, show, dealCard, openProduct, imageWell, status: () => status });
   if (path === "saved") return savedView();
   if (path === "insights" || path === "analytics") {
-    return insightsView({ page, show, dealCard, refreshControl, status: () => status });
+    return insightsView({ page, show, dealCard, status: () => status });
   }
   if (path === "stores") return storesView();
   return dealsView(params);
@@ -937,7 +794,8 @@ window.addEventListener("hashchange", route);
     view.replaceChildren(emptyState("exclaim", "Can’t reach Deal Finder", err.message));
     return;
   }
-  $("#side-refresh").replaceChildren(refreshControl({ compact: true }));
+  $("#side-refresh").replaceChildren(refreshNote, refreshBtn);
+  drawRefreshControls();
   if (!location.hash) history.replaceState(null, "", "#/deals");
   route();
 })();

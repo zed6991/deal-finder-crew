@@ -50,9 +50,8 @@ function render(list, ctx) {
   const search = el("input", { type: "search", placeholder: "Find a brand", "aria-label": "Find a brand" });
   search.addEventListener("input", () => { query = search.value.trim().toLowerCase(); draw(); });
   draw();
-  return ctx.page("Brands", {},
+  return ctx.page("Brands", { actions: [el("a", { class: "btn", href: "#/deals?min_tier=A" }, "Shop S and A Brands")] },
     el("p", { class: "subtitle", text: "How well regarded each brand on sale is, for make, materials and name. The number is how many items are on sale. These ranks are opinions, so move any brand you see differently." }),
-    el("a", { class: "btn primary tier-shop", href: "#/deals?min_tier=A" }, "Shop S and A Brands"),
     el("label", { class: "searchbar tier-search" }, icon("search"), search),
     rows);
 }
@@ -67,6 +66,6 @@ export async function brandsView(ctx) {
   }
   if (!location.hash.startsWith("#/brands")) return; // moved on while loading
   ctx.show(list.brands.length ? render(list, ctx)
-    : ctx.page("Brands", { aside: ctx.refreshControl() },
+    : ctx.page("Brands", {},
       emptyState("check-seal", "No brands yet", "Refresh deals to read every shop. The brands on sale appear here, best first.")));
 }

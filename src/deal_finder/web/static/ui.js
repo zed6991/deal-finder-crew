@@ -161,24 +161,27 @@ export function sparkline(history, current) {
   return box;
 }
 
+// Where results sit below the form, bring them into view.
+export function reveal(node) {
+  if (innerWidth < 1000) node.scrollIntoView({ block: "start" });
+}
+
 // ── Sheet ───────────────────────────────────────────────────
 
 let lastFocus = null;
 
-export function openSheet(title, content, cls = "") {
+export function openSheet(title, content, cls = "", tools = null) {
   const sheet = $("#sheet");
   const backdrop = $("#sheet-backdrop");
   // Swapping content in an open sheet (another colour) keeps the original return point.
-  if (sheet.hidden || sheet.classList.contains("closing")) lastFocus = document.activeElement;
+  if (sheet.hidden) lastFocus = document.activeElement;
   const close = el("button", { class: "close-btn", "aria-label": "Close", onclick: closeSheet }, icon("xmark"));
   sheet.replaceChildren(
-    el("div", { class: "grabber" }),
-    title ? el("div", { class: "sheet-bar" }, el("h2", { id: "sheet-title", text: title }), close) : el("div", { class: "sheet-head" }, close),
+    title ? el("div", { class: "sheet-bar" }, el("h2", { id: "sheet-title", text: title }), close) : el("div", { class: "sheet-head" }, tools, close),
     ...content.filter(Boolean));
   sheet.className = `sheet ${cls}`;
   sheet.hidden = false;
   backdrop.hidden = false;
-  backdrop.classList.remove("closing");
   document.body.style.overflow = "hidden";
   sheet.scrollTop = 0;
   close.focus();
@@ -188,13 +191,10 @@ export function closeSheet() {
   const sheet = $("#sheet");
   const backdrop = $("#sheet-backdrop");
   if (sheet.hidden) return;
-  sheet.classList.add("closing");
-  backdrop.classList.add("closing");
   document.body.style.overflow = "";
-  setTimeout(() => { sheet.hidden = true; backdrop.hidden = true; lastFocus?.focus?.(); }, 250);
+  sheet.hidden = true;
+  backdrop.hidden = true;
+  lastFocus?.focus?.({ preventScroll: true });
 }
-// The sign-in page shares this module but has no sheet.
-if ($("#sheet")) {
-  $("#sheet-backdrop").addEventListener("click", closeSheet);
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
-}
+$("#sheet-backdrop").addEventListener("click", closeSheet);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });

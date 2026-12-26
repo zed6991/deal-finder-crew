@@ -78,7 +78,7 @@ how formal it is (1 to 5) and whether it's patterned:
 
 Use them in two places:
 
-* **Deals → Filters → Style**: show only one look or occasion, e.g. old money
+* **Deals → Look and occasion**: show only one look or occasion, e.g. old money
   pieces fit for the office.
 * **Outfit**: pick a look and an occasion (or type "old money date night"),
   set a budget, and get **up to three different outfits**. Each one stays
@@ -98,7 +98,7 @@ uv run deal_finder
 
 Open <http://127.0.0.1:8000> and tap **Refresh Deals** to download every
 catalogue, which takes about three minutes (David Jones is the slowest; most shops take seconds). Shops only update when you tap it
-(or **Stores → Update Now**); nothing refreshes on a schedule.
+on any page; nothing refreshes on a schedule.
 
 Keys are optional. Copy `.env.example` to `.env` to add them:
 
@@ -145,11 +145,12 @@ To try hosted mode locally: `VERCEL=1 APP_PASSWORD=… DATABASE_URL=postgresql:/
   loading more as you scroll. Each item appears once, with its other colours
   on sale listed on the card and shown as swatches in its details.
   **Refresh Deals** checks every shop for new prices, four shops at a time.
-  Search (press `/` to jump to it) and the category chips stay pinned while
-  you scroll. One-tap chips cover 50%+ off, under $100, your sizes, premium
-  shops and natural fibres; **Filters** adds discount, price range, fabric,
-  look, occasion and particular shops, and every filter you turn on shows as
-  a chip you can tap to remove. Sort by best deal, discount, price or newest.
+  Search (press `/` to jump to it) and sort stay pinned while you scroll.
+  Filters sit beside the grid, or behind **Filters** on a phone: category, your
+  sizes, price, discount, colour, brand and tier, shop, fabric, look and
+  occasion. They apply as you pick them, each option shows how many deals it
+  would give, and everything picked shows above the grid to tap off again.
+  With an item open, the arrow keys step to the next deal.
   Opening an item checks its price, sizes and stock with the shop, at most
   once an hour, and says if it has sold out.
   Tap an item to see its price history, sizes in stock (yours highlighted),
@@ -188,10 +189,8 @@ To try hosted mode locally: `VERCEL=1 APP_PASSWORD=… DATABASE_URL=postgresql:/
 * **Stores**: your sizes, each shop's status, paid-search usage, and how many
   items have model style labels.
 
-The design is a tailor's room. Today's best deals hang on a 3D rail you can drag
-and brush past, and a tape measure draws every price to scale: yellow for what
-you pay, an outline for what you save. Light is blue shirting and dark is a navy
-chalk stripe. Where 3D is missing or slow, the rail hangs flat.
+The design keeps out of the way: photos on a plain page, one green for savings
+and actions, and almost no movement. It follows the system's light or dark setting.
 See [docs/BRAND.md](docs/BRAND.md).
 
 ![Outfit builder](docs/outfit.jpg)
