@@ -26,7 +26,7 @@ export default defineConfig(
     // case, so it can't get worse; lower them as the code is split up.
     rules: {
       complexity: ["error", 33],
-      "max-lines": ["error", { max: 850, skipBlankLines: true, skipComments: true }],
+      "max-lines": ["error", { max: 750, skipBlankLines: true, skipComments: true }],
       "sonarjs/cognitive-complexity": ["error", 36],
       "sonarjs/no-nested-conditional": "off",
       "sonarjs/no-nested-template-literals": "off",

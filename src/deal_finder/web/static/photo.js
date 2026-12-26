@@ -1,6 +1,6 @@
 // Match a photo: shrink it here, have it read once (paid), and fill the outfit for free.
 
-import { api, el, icon, toast } from "./ui.js";
+import { api, el, icon, reveal, toast } from "./ui.js";
 
 const LONGEST = 1024; // enough to tell the clothes, and small to send
 
@@ -25,7 +25,7 @@ export function photoGroup({ status, options, results, onresult }) {
     if (!file) return;
     btn.disabled = true;
     results.replaceChildren(el("div", { class: "result-meta" }, el("span", { class: "spinner" }), el("span", { text: "Reading your photo…" })));
-    results.scrollIntoView({ behavior: "smooth", block: "start" });
+    reveal(results);
     try {
       const image = await shrink(file).catch(() => { throw new Error("That file can’t be opened as a photo"); });
       onresult(await api("/photo", { method: "POST", body: JSON.stringify({ ...options(), image }) }));

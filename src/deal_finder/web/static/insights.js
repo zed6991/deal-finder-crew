@@ -45,12 +45,12 @@ function rail(title, sub, items, dealCard) {
     el("div", { class: "rail" }, items.map((d) => dealCard(d))));
 }
 
-function render(a, { page, dealCard, refreshControl }) {
+function render(a, { page, dealCard }) {
   const t = a.totals;
   const drops = a.drops_by_day.reduce((n, d) => n + d.drops, 0);
   const onSale = a.stores.filter((s) => s.on_sale);
 
-  return page("Insights", { aside: refreshControl() },
+  return page("Insights", {},
     el("p", { class: "subtitle", text: `What’s marked down across ${t.shops} shops right now.` }),
     el("section", { class: "headline" },
       el("div", { class: "headline-value", text: money(Math.round(t.savings)) }),
@@ -97,7 +97,7 @@ export async function insightsView(ctx) {
   }
   if (!/^#\/(insights|analytics)/.test(location.hash)) return; // moved on while loading
   if (!a.totals.tracked) {
-    show(page("Insights", { aside: ctx.refreshControl() },
+    show(page("Insights", {},
       emptyState("chart", "No numbers yet", "Refresh deals to read every shop. Your insights appear here once prices are in.")), true);
     return;
   }

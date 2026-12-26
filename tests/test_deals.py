@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from deal_finder.deals import Filters, family, mix_stores, sale_shares, score_row, search, size_matches
+from deal_finder.deals import Filters, colours_of, family, mix_stores, sale_shares, score_row, search, size_matches
 from deal_finder.normalize import from_shopify
 from deal_finder.stores import BY_KEY
 
@@ -99,6 +99,42 @@ def test_search_filters(db):
     assert set(titles(Filters(min_price=90))) == {"Navy Merino Crew", "Grey Crew"}
     assert titles(Filters(min_price=90, max_price=95)) == []
     assert titles(Filters(max_price=90)) == ["Stone Chino"]
+
+
+def test_counts_show_what_each_option_would_give(db):
+    load(
+        db,
+        "mjbale",
+        [raw("navy", "Navy Crew", 99, ptype="Knitwear"), raw("grey", "Grey Crew", 60, ptype="Knitwear", colour="Grey")],
+    )
+    load(db, "industrie", [raw("chino", "Navy Chino", 89, ptype="Trousers")])
+    counts = lambda **f: search(db, Filters(group_colours=True, **f))["counts"]  # noqa: E731
+
+    assert counts()["category"] == {"Knitwear": 2, "Trousers": 1}
+    assert counts()["store"] == {"mjbale": 2, "industrie": 1}
+    # Picking an option keeps its neighbours' counts, and narrows the other groups.
+    picked = counts(colours=["navy"])
+    assert picked["colour"] == {"navy": 2, "grey": 1}
+    assert picked["store"] == {"mjbale": 1, "industrie": 1}
+    # Counts follow every other filter, and are what picking the option gives.
+    assert counts(max_price=70)["category"] == {"Knitwear": 1}
+    both = Filters(group_colours=True, colours=["navy"], stores=["mjbale"])
+    assert search(db, both)["total"] == picked["store"]["mjbale"]
+
+
+@pytest.mark.parametrize(
+    ("colour", "title", "families"),
+    [
+        ("Navy Blue", "Crew", {"navy"}),
+        ("Charcoal", "Black Tie Suit", {"grey"}),
+        (None, "Olive Field Jacket", {"green"}),
+        (None, "Striped Shirt", set()),
+        ("White/Navy", "Tee", {"white", "navy"}),
+        ("Tangerine", "Tee", set()),
+    ],
+)
+def test_colours_of(colour, title, families):
+    assert colours_of({"colour": colour, "title": title}) == families
 
 
 @pytest.mark.parametrize(

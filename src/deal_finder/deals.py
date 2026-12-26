@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 
@@ -39,6 +40,23 @@ SIZE_GROUPS = {
 }
 GROUP_OF = {c: g for g, cats in SIZE_GROUPS.items() for c in cats}
 
+# Shops name colours freely, so filters use these families.
+COLOUR_WORDS = {
+    "black": "black|jet|onyx",
+    "grey": "gr[ae]y|charcoal|silver|slate|ash|graphite",
+    "white": "white|ivory|cream|ecru|bone|chalk|natural",
+    "beige": "beige|stone|sand|tan|camel|khaki|taupe|oatmeal|biscuit",
+    "brown": "brown|cognac|chocolate|mocha|tobacco|walnut|coffee",
+    "navy": "navy|ink|midnight",
+    "blue": "blue|sky|indigo|denim|cobalt|teal|aqua",
+    "green": "green|olive|sage|forest|moss|emerald",
+    "red": "red|burgundy|wine|maroon|rust|bordeaux",
+    "pink": "pink|rose|blush|coral",
+    "purple": "purple|lilac|lavender|plum|mauve",
+    "yellow": "yellow|mustard|gold|lemon|orange",
+}
+_COLOUR_RE = {name: re.compile(rf"\b(?:{words})\b", re.I) for name, words in COLOUR_WORDS.items()}
+
 
 @dataclass
 class Filters:
@@ -53,6 +71,7 @@ class Filters:
     premium_only: bool = False
     brands: list[str] = field(default_factory=list)  # brand keys, see brands.key_of
     min_tier: str = ""  # this brand tier or better, e.g. A
+    colours: list[str] = field(default_factory=list)  # colour families, see COLOUR_WORDS
     include_storewide: bool = True
     in_stock: bool = True
     style: str = ""  # a look from style.AESTHETICS, e.g. old_money
@@ -160,65 +179,95 @@ def score_row(
     }
 
 
-def search(db: DB, f: Filters, sizes: dict[str, str] | None = None) -> dict:  # noqa: C901
-    """Filter and score the cached catalogue, then sort and page."""
-    stores = {s for s in f.stores if s in BY_KEY}
-    if f.premium_only:
-        premium = {k for k, s in BY_KEY.items() if s.tier == "premium"}
-        stores = stores & premium if stores else premium
-    cats = set(f.categories)
+def colours_of(row: dict) -> set[str]:
+    """The colour families a product belongs to, read from its title if the shop names no colour."""
+    text = row["colour"] or row["title"] or ""
+    found = {name for name, rx in _COLOUR_RE.items() if rx.search(text)}
+    return found - {"blue"} if "navy" in found else found  # "navy blue" is navy
+
+
+def _matcher(f: Filters) -> Callable[[dict], bool]:
+    """The filters that read only the stored row, before the slower scoring."""
+    premium = {k for k, s in BY_KEY.items() if s.tier == "premium"}
     fabrics = {"natural": {"natural"}, "stretch": {"natural", "stretch"}}.get(f.fabric)
     words = [w.lower() for w in f.q.split()[:8]]
+
+    def keep(r: dict) -> bool:
+        text = " ".join(str(r[k] or "") for k in ("title", "brand", "colour", "category", "composition")).lower()
+        return (
+            (bool(r["in_stock"]) or not f.in_stock)
+            and (not f.premium_only or r["store"] in premium)
+            and (not f.min_price or r["price"] >= f.min_price)
+            and (not f.max_price or r["price"] <= f.max_price)
+            and (not fabrics or r["fabric"] in fabrics)
+            and all(w in text for w in words)
+        )
+
+    return keep
+
+
+def _good_enough(d: dict, f: Filters, sizes: dict[str, str]) -> bool:
+    """The filters that need the scored item."""
+    if max(d["discount_pct"], d["drop_pct"]) < f.min_discount:
+        return False
+    if not f.include_storewide and "Store-wide sale" in d["badges"] and not d["drop_pct"]:
+        return False
+    wanted = sizes.get(GROUP_OF.get(d["category"], ""), "") if f.my_sizes else ""
+    return (not wanted or size_matches(wanted, d["sizes"])) and fits(d["style"], f.style, f.occasion)
+
+
+SORTS: dict[str, Callable[[dict], tuple]] = {
+    "score": lambda d: (-d["score"], -d["saving"]),
+    "discount": lambda d: (-max(d["discount_pct"], d["drop_pct"]), -d["score"]),
+    "price": lambda d: (d["price"], -d["score"]),
+    "price_desc": lambda d: (-d["price"], -d["score"]),
+    "newest": lambda d: (d["first_seen"] or "", d["score"]),
+}
+
+
+def _count(counts: dict[str, dict[str, set]], d: dict, values: dict[str, set[str]]) -> None:
+    """Add one item to the count of each option it belongs to; its colours count once."""
+    for name, options in values.items():
+        for value in options:
+            counts[name].setdefault(value, set()).add(family(d))
+
+
+def search(db: DB, f: Filters, sizes: dict[str, str] | None = None) -> dict:
+    """Filter and score the cached catalogue, then sort and page.
+
+    With `group_colours`, as the page asks, `counts` says how many items each
+    category, shop, brand and colour would show with the other filters as they are.
+    """
     ranks = brands.tiers(db)
-    wanted_brands = brands.chosen(ranks, f.brands, f.min_tier)
-
-    def keep(r: dict) -> bool:  # noqa: PLR0911
-        if f.in_stock and not r["in_stock"]:
-            return False
-        if cats and r["category"] not in cats:
-            return False
-        if stores and r["store"] not in stores:
-            return False
-        if f.min_price and r["price"] < f.min_price:
-            return False
-        if f.max_price and r["price"] > f.max_price:
-            return False
-        if fabrics and r["fabric"] not in fabrics:
-            return False
-        if words:
-            text = " ".join(str(r[k] or "") for k in ("title", "brand", "colour", "category", "composition")).lower()
-            if not all(w in text for w in words):
-                return False
-        return True
-
-    rows = [
-        r for r in db.catalogue() if (wanted_brands is None or brands.key_of(r["brand"]) in wanted_brands) and keep(r)
-    ]
+    in_tier = brands.chosen(ranks, [], f.min_tier)
+    picked = {
+        "category": set(f.categories),
+        "store": {s for s in f.stores if s in BY_KEY},
+        "brand": set(f.brands),
+        "colour": set(f.colours),
+    }
+    keep = _matcher(f)
     shares = sale_shares(db)
     at = datetime.now(timezone.utc)
     items = []
-    for row in rows:
+    counts: dict[str, dict[str, set]] = {name: {} for name in picked}
+    for row in db.catalogue():
+        brand = brands.key_of(row["brand"])
+        if (in_tier is not None and brand not in in_tier) or not keep(row):
+            continue
+        has = {"category": {row["category"]}, "store": {row["store"]}, "brand": {brand}, "colour": colours_of(row)}
+        missed = [name for name, want in picked.items() if want and not want & has[name]]
+        if len(missed) > 1:
+            continue
         d = score_row(row, shares, at, ranks)
-        if max(d["discount_pct"], d["drop_pct"]) < f.min_discount:
+        if not _good_enough(d, f, sizes or {}):
             continue
-        if not f.include_storewide and "Store-wide sale" in d["badges"] and not d["drop_pct"]:
-            continue
-        if f.my_sizes and sizes:
-            wanted = sizes.get(GROUP_OF.get(d["category"], ""), "")
-            if wanted and not size_matches(wanted, d["sizes"]):
-                continue
-        if not fits(d["style"], f.style, f.occasion):
-            continue
-        items.append(d)
+        if f.group_colours:
+            _count(counts, d, {name: has[name] for name in missed or picked})
+        if not missed:
+            items.append(d)
 
-    keys = {
-        "score": lambda d: (-d["score"], -d["saving"]),
-        "discount": lambda d: (-max(d["discount_pct"], d["drop_pct"]), -d["score"]),
-        "price": lambda d: (d["price"], -d["score"]),
-        "price_desc": lambda d: (-d["price"], -d["score"]),
-        "newest": lambda d: (d["first_seen"] or "", d["score"]),
-    }
-    items.sort(key=keys.get(f.sort, keys["score"]), reverse=f.sort == "newest")
+    items.sort(key=SORTS.get(f.sort, SORTS["score"]), reverse=f.sort == "newest")
     if f.group_colours:
         items = group_colours(items)
     if f.sort == "score" and not f.stores:
@@ -226,6 +275,7 @@ def search(db: DB, f: Filters, sizes: dict[str, str] | None = None) -> dict:  # 
     return {
         "total": len(items),
         "items": items[f.offset : f.offset + f.limit],
+        "counts": {name: {value: len(seen) for value, seen in found.items()} for name, found in counts.items()},
     }
 
 

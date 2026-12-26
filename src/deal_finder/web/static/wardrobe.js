@@ -1,12 +1,12 @@
 // Wardrobe: a few pieces that all go together, counting what you already own.
 
-import { api, choiceChips, el, icon, local, money, segmented, toast, toggle } from "./ui.js";
+import { api, choiceChips, el, emptyState, icon, local, money, reveal, segmented, toast, toggle } from "./ui.js";
 
 const counted = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 const ROLE_WORDS = { top: "a top", trousers: "trousers", shoes: "shoes" };
 
 function ownedGroup(items, changed) {
-  const input = el("input", { type: "text", maxlength: 60, placeholder: "e.g. navy chinos", "aria-label": "Something you own" });
+  const input = el("input", { type: "text", class: "field", maxlength: 60, placeholder: "e.g. navy chinos", "aria-label": "Something you own" });
   const send = async (path, opts) => {
     try { changed(await api(`/wardrobe/owned${path}`, opts)); } catch (err) { toast(err.message); }
   };
@@ -16,7 +16,7 @@ function ownedGroup(items, changed) {
       e.preventDefault();
       if (input.value.trim()) send("", { method: "POST", body: JSON.stringify({ text: input.value.trim() }) });
     } },
-    el("div", { class: "row" }, el("div", { class: "searchbar grow" }, input), el("button", { type: "submit", class: "btn" }, "Add Piece")),
+    el("div", { class: "row" }, el("div", { class: "grow" }, input), el("button", { type: "submit", class: "btn" }, "Add Piece")),
     items.length > 0 && el("div", { class: "row" }, el("div", { class: "chips" }, items.map((d) => el("button", {
       type: "button", class: "chip", "aria-label": `Remove ${d.title}`,
       onclick: () => send(`/${encodeURIComponent(d.id)}`, { method: "DELETE" }),
@@ -59,7 +59,7 @@ function renderResult(r, ctx, own) {
 export async function wardrobeView(ctx) {
   const status = ctx.status();
   const form = { aesthetic: "", budget: 800, pieces: 8, my_sizes: true, min_tier: "", ...local.get("df.wardrobe", {}) };
-  const results = el("div");
+  const results = el("div", {}, emptyState("shirt", "Your wardrobe appears here", "Add what you own, set a budget, then build it."));
   const ownedBox = el("div");
   const budget = el("input", { type: "number", min: 50, max: 20000, step: 10, inputmode: "numeric", "aria-label": "Budget", value: form.budget });
   let built = false;
@@ -68,6 +68,7 @@ export async function wardrobeView(ctx) {
     form.budget = Number(budget.value);
     local.set("df.wardrobe", form);
     results.replaceChildren(el("div", { class: "result-meta" }, el("span", { class: "spinner" }), el("span", { text: "Matching pieces…" })));
+    reveal(results);
     try {
       results.replaceChildren(...renderResult(await api("/wardrobe", { method: "POST", body: JSON.stringify(form) }), ctx, own).filter(Boolean));
       built = true;
@@ -84,10 +85,9 @@ export async function wardrobeView(ctx) {
   drawOwned(await api("/wardrobe/owned"));
 
   const row = (label, sub, control) => el("div", { class: "row" }, el("div", { class: "grow" }, label, sub && el("span", { class: "sub", text: sub })), control);
-  ctx.show(ctx.page("Wardrobe", { narrow: true },
+  ctx.show(ctx.page("Wardrobe", {},
     el("p", { class: "subtitle", text: "A few pieces that all go together, chosen to make the most outfits for your budget." }),
-    ownedBox,
-    el("form", { onsubmit: (e) => { e.preventDefault(); build(); } },
+    el("div", { class: "bench" }, el("div", {}, ownedBox, el("form", { onsubmit: (e) => { e.preventDefault(); build(); } },
       el("div", { class: "group-label", text: "What to buy" }),
       el("div", { class: "group" },
         row("Total to spend", null, el("span", { class: "money-field" }, "$", budget)),
@@ -97,6 +97,6 @@ export async function wardrobeView(ctx) {
           choiceChips(status.aesthetics, form.aesthetic, (v) => { form.aesthetic = v; })),
         row("In my sizes", "Set sizes in Stores", toggle(form.my_sizes, (v) => { form.my_sizes = v; }, "In my sizes")),
         row("Top brands only", "Ranked S or A in Brands", toggle(form.min_tier === "A", (v) => { form.min_tier = v ? "A" : ""; }, "Top brands only"))),
-      el("div", { class: "form-actions" }, el("button", { type: "submit", class: "btn primary large" }, icon("shirt"), "Build Wardrobe"))),
-    results));
+      el("div", { class: "form-actions" }, el("button", { type: "submit", class: "btn primary large" }, icon("shirt"), "Build Wardrobe")))),
+    results)));
 }
