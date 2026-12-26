@@ -36,10 +36,14 @@ def test_fetch_pages_until_short_page_and_retries_throttling(monkeypatch):
     full = [raw(f"p{i}", "Shirt", 10) for i in range(250)]
     import requests
 
-    session = FakeSession([
-        FakeResponse(200, full), FakeResponse(503),
-        requests.ConnectionError("Connection reset by peer"), FakeResponse(200, full[:3]),
-    ])
+    session = FakeSession(
+        [
+            FakeResponse(200, full),
+            FakeResponse(503),
+            requests.ConnectionError("Connection reset by peer"),
+            FakeResponse(200, full[:3]),
+        ]
+    )
     got = fetch_shopify(BY_KEY["mjbale"], session)
     assert len(got) == 253
     assert session.calls == [1, 2, 2, 2]
@@ -55,5 +59,6 @@ def test_one_broken_shop_does_not_stop_the_rest(db):
     assert results["mjbale"]["count"] == 1
     assert "error" in results["gazman"]
     syncs = db.syncs()
-    assert syncs["mjbale"]["ok"] == 1 and syncs["gazman"]["ok"] == 0
+    assert syncs["mjbale"]["ok"] == 1
+    assert syncs["gazman"]["ok"] == 0
     assert [s.key for s in Syncer(db, fetch).stale([BY_KEY["mjbale"], BY_KEY["gazman"]])] == ["gazman"]

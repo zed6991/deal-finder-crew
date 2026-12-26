@@ -41,27 +41,46 @@ def test_no_profile_yet(client):
 
 
 def test_profile_is_cleaned_and_needs_a_look_or_occasion(client):
-    r = client.put("/api/foryou/profile", json={
-        "aesthetics": ["old_money", "goth", "old_money"], "occasions": ["office", "rave"],
-        "colours": ["navy", "plaid"], "avoid": ["pink"], "budget": 700, "skip_shops": ["nope", "gazman"],
-    })
+    r = client.put(
+        "/api/foryou/profile",
+        json={
+            "aesthetics": ["old_money", "goth", "old_money"],
+            "occasions": ["office", "rave"],
+            "colours": ["navy", "plaid"],
+            "avoid": ["pink"],
+            "budget": 700,
+            "skip_shops": ["nope", "gazman"],
+        },
+    )
     p = r.json()["profile"]
-    assert p == {"aesthetics": ["old_money"], "occasions": ["office"], "colours": ["navy"], "avoid": ["pink"],
-                 "budget": 700, "skip_shops": ["gazman"]}
+    assert p == {
+        "aesthetics": ["old_money"],
+        "occasions": ["office"],
+        "colours": ["navy"],
+        "avoid": ["pink"],
+        "budget": 700,
+        "skip_shops": ["gazman"],
+    }
     assert client.put("/api/foryou/profile", json={"budget": 500}).status_code == 422
     assert client.put("/api/foryou/profile", json={"aesthetics": ["old_money"], "budget": 50}).status_code == 422
 
 
 def test_looks_follow_the_profile(client):
-    client.put("/api/foryou/profile", json={"aesthetics": ["old_money"], "occasions": ["office", "date_night"],
-                                            "avoid": ["pink"], "budget": 600})
+    client.put(
+        "/api/foryou/profile",
+        json={"aesthetics": ["old_money"], "occasions": ["office", "date_night"], "avoid": ["pink"], "budget": 600},
+    )
     r = client.get("/api/foryou").json()
     assert [look["key"] for look in r["looks"]] == ["old_money:office", "old_money:date_night"]
     for look in r["looks"]:
-        assert look["total"] <= 600 and titles(look)
+        assert look["total"] <= 600
+        assert titles(look)
         assert "Oxford Shirt Pink" not in titles(look)  # a colour you never wear
-        assert look["title"].startswith("Old money · ") and "under your $600" in look["why"]
-        alt_families = [a["title"].split()[0] for s in look["slots"] for a in s["alternates"] if s["category"] == "Shirts"]
+        assert look["title"].startswith("Old money · ")
+        assert "under your $600" in look["why"]
+        alt_families = [
+            a["title"].split()[0] for s in look["slots"] for a in s["alternates"] if s["category"] == "Shirts"
+        ]
         assert len(alt_families) == len(set(alt_families))  # no piece twice in other colours
         assert look["saved_look"] is False
 
@@ -85,7 +104,9 @@ def test_save_a_look(client):
     saved = client.post("/api/foryou/saved", json={"title": look["title"], "why": look["why"], "ids": ids}).json()
     assert len(saved) == 1
     listed = client.get("/api/foryou/saved").json()[0]
-    assert listed["total"] == look["total"] and listed["gone"] == 0 and len(listed["pieces"]) == len(ids)
+    assert listed["total"] == look["total"]
+    assert listed["gone"] == 0
+    assert len(listed["pieces"]) == len(ids)
     assert client.get("/api/foryou").json()["looks"][0]["saved_look"] is True
     # Saving the same pieces again does not duplicate it.
     client.post("/api/foryou/saved", json={"title": "Again", "ids": list(reversed(ids))})
@@ -104,7 +125,8 @@ def test_style_samples(client):
 def test_pairs_cover_different_looks_and_occasions_first():
     p = foryou.Profile(aesthetics=["old_money", "minimalist"], occasions=["office", "weekend", "date_night"])
     got = foryou.pairs(p)
-    assert len(got) == 6 and len(set(got)) == 6
+    assert len(got) == 6
+    assert len(set(got)) == 6
     assert {got[0][0], got[1][0]} == {"old_money", "minimalist"}
     assert got[0][1] != got[1][1]
     assert foryou.pairs(foryou.Profile(occasions=["weekend"])) == [(None, "weekend")]

@@ -1,0 +1,24 @@
+# Formats the staged files, then runs the checks for the part that changed.
+glob_matcher: doublestar
+
+pre-commit:
+  parallel: true
+  jobs:
+    - name: python
+      glob: ["app.py", "{src,tests,e2e}/**/*.py"]
+      group:
+        piped: true
+        jobs:
+          - run: uv run ruff format {staged_files}
+            stage_fixed: true
+          - run: npm run check:python
+
+    - name: web
+      glob: ["src/deal_finder/web/static/**", "e2e/**/*.ts", "*.config.*"]
+      group:
+        piped: true
+        jobs:
+          - glob: ["e2e/**/*.ts", "*.config.*"]
+            run: npx prettier --write -u {staged_files}
+            stage_fixed: true
+          - run: npm run check:web

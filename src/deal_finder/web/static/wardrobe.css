@@ -1,0 +1,10 @@
+/* The wardrobe: outfits as rows of small pictures. */
+
+.own-form .searchbar { height: 46px; background: var(--fill); }
+.own-form .searchbar input { text-align: left; font-size: 16px; }
+.own-form .row:has(.searchbar input:focus-visible) { box-shadow: none; }
+.own-btn { width: 100%; margin-top: 12px; padding: 0 8px; }
+.combos { display: grid; gap: 32px; margin: 0; padding: 0; list-style: none; }
+.combo { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.combo button { padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+.combo-name { display: -webkit-box; overflow: hidden; margin-top: 8px; font-size: 14px; line-height: 1.3; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }

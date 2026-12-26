@@ -20,7 +20,8 @@ def test_presets():
     assert plan_free("office").look == "Office"
     assert plan_free("something nice").look == "Smart casual"
     plan = plan_free("weekend, navy and olive")
-    assert plan.look == "Weekend" and plan.slots[0].colours == ["navy", "olive"]
+    assert plan.look == "Weekend"
+    assert plan.slots[0].colours == ["navy", "olive"]
 
 
 def test_written_list_keeps_each_colour_with_its_garment():
@@ -40,6 +41,7 @@ def test_ai_plans_are_cached(db, monkeypatch):
     plan = Plan(look="Cached", slots=[Slot(category="Shirts")], source="ai")
     brief = "linen for a long lunch"
     import hashlib
+
     key = "plan:" + hashlib.sha256(f"{stylist.MODEL}|{brief}".encode()).hexdigest()[:24]
     db.put(key, plan.model_dump())
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
@@ -63,8 +65,13 @@ def test_outfit_follows_the_written_list(db):
     seed(db)
     plan = plan_free("navy blazer, white shirt and brown loafers")
     out = build_outfit(db, plan, 600, {}, Filters())
-    assert [s["pick"]["title"] for s in out["slots"]] == ["Navy Linen Blazer", "White Oxford Shirt", "Brown Suede Loafer"]
-    assert out["total"] == 460 and out["remaining"] == 140
+    assert [s["pick"]["title"] for s in out["slots"]] == [
+        "Navy Linen Blazer",
+        "White Oxford Shirt",
+        "Brown Suede Loafer",
+    ]
+    assert out["total"] == 460
+    assert out["remaining"] == 140
 
 
 def test_outfit_leaves_room_for_every_piece(db):
@@ -72,7 +79,8 @@ def test_outfit_leaves_room_for_every_piece(db):
     plan = Plan(look="x", slots=[Slot(category="Tailoring"), Slot(category="Shirts"), Slot(category="Shoes")])
     out = build_outfit(db, plan, 300, {}, Filters())
     picks = [s["pick"] for s in out["slots"]]
-    assert all(picks) and out["total"] <= 300
+    assert all(picks)
+    assert out["total"] <= 300
 
 
 class FakeClient:
@@ -97,11 +105,13 @@ def test_ai_call_shape_and_cache(db, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
 
     plan = plan_for("linen for a long lunch", db, use_ai=True)
-    assert plan.source == "ai" and plan.look == "Long lunch"
+    assert plan.source == "ai"
+    assert plan.look == "Long lunch"
     call = fake.calls[0]
     assert call["model"] == stylist.MODEL
     assert call["output_format"] is Plan
-    assert call["fallbacks"] == "default" and "server-side-fallback-2026-07-01" in call["betas"]
+    assert call["fallbacks"] == "default"
+    assert "server-side-fallback-2026-07-01" in call["betas"]
     assert call["output_config"] == {"effort": "low"}
 
     plan_for("linen for a long lunch", db, use_ai=True)
@@ -141,8 +151,10 @@ def test_openrouter_key_turns_ai_on_and_routes_through_openrouter(db, monkeypatc
 
     assert stylist.ai_available()
     plan = plan_for("linen for a long lunch", db, use_ai=True)
-    assert plan.source == "ai" and plan.look == "Long lunch"
-    assert made[0]["base_url"] == "https://openrouter.ai/api" and made[0]["auth_token"] == "or-test"
+    assert plan.source == "ai"
+    assert plan.look == "Long lunch"
+    assert made[0]["base_url"] == "https://openrouter.ai/api"
+    assert made[0]["auth_token"] == "or-test"
     call = fake.calls[0]
     assert call["model"] == stylist.openrouter_model()
     assert call["tool_choice"] == {"type": "tool", "name": "plan_outfit"}
@@ -155,15 +167,18 @@ def test_looks_and_occasions_from_the_brief():
     plan = plan_free("old money date night")
     assert (plan.aesthetic, plan.occasion, plan.look) == ("old_money", "date_night", "Old money · Date night")
     plan = plan_free("", aesthetic="old_money")
-    assert plan.look == "Old money" and plan.slots[0].category == "Knitwear"
+    assert plan.look == "Old money"
+    assert plan.slots[0].category == "Knitwear"
     plan = plan_free("navy and stone", occasion="office")
-    assert plan.look == "Office" and plan.slots[0].colours == ["navy", "stone"]
+    assert plan.look == "Office"
+    assert plan.slots[0].colours == ["navy", "stone"]
     assert plan_free("summer wedding").occasion == "wedding"
 
 
 def test_picked_look_beats_the_ai_reading(db, monkeypatch):
     plan = Plan(look="Cached", slots=[Slot(category="Shirts")], aesthetic="streetwear", source="ai")
     import hashlib
+
     db.put("plan:" + hashlib.sha256(f"{stylist.ai_model()}|lunch".encode()).hexdigest()[:24], plan.model_dump())
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
     assert plan_for("lunch", db, use_ai=True, aesthetic="old_money").aesthetic == "old_money"
@@ -216,9 +231,12 @@ def test_looks_avoid_clashes_and_mix_shops(db):
 def test_occasion_steers_the_picks(db):
     wardrobe(db)
     plan = plan_free("", occasion="office")
-    out = build_outfit(db, plan.model_copy(update={"slots": [Slot(category="Trousers"), Slot(category="Shoes")]}), 600, {}, Filters())
+    out = build_outfit(
+        db, plan.model_copy(update={"slots": [Slot(category="Trousers"), Slot(category="Shoes")]}), 600, {}, Filters()
+    )
     picks = [p for look in out["looks"] for p in look["picks"]]
-    assert picks and all("office" in p["style"]["occasions"] for p in picks)
+    assert picks
+    assert all("office" in p["style"]["occasions"] for p in picks)
     assert "Track Runner Sneaker" not in [p["title"] for p in picks]
     # With no occasion, the cheap, heavily discounted runner is fair game.
     free = build_outfit(db, Plan(look="x", slots=[Slot(category="Shoes")]), 600, {}, Filters())
@@ -227,11 +245,17 @@ def test_occasion_steers_the_picks(db):
 
 def test_looks_do_not_repeat_one_style_in_other_colours(db):
     s = BY_KEY["mjbale"]
-    db.record("mjbale", [from_shopify(s, r) for r in [
-        raw("phifer-navy", "Phifer Navy Trouser", 99, 349, ptype="Trousers"),
-        raw("phifer-grey", "Phifer Charcoal Trouser", 99, 349, ptype="Trousers", colour="Charcoal"),
-        raw("brazza", "Brazza Trouser", 120, 349, ptype="Trousers"),
-    ]])
+    db.record(
+        "mjbale",
+        [
+            from_shopify(s, r)
+            for r in [
+                raw("phifer-navy", "Phifer Navy Trouser", 99, 349, ptype="Trousers"),
+                raw("phifer-grey", "Phifer Charcoal Trouser", 99, 349, ptype="Trousers", colour="Charcoal"),
+                raw("brazza", "Brazza Trouser", 120, 349, ptype="Trousers"),
+            ]
+        ],
+    )
     looks = build_outfit(db, Plan(look="x", slots=[Slot(category="Trousers")]), 300, {}, Filters())["looks"]
     assert len(looks) >= 2
     assert {p["title"].split()[0] for p in (looks[0]["picks"][0], looks[1]["picks"][0])} == {"Phifer", "Brazza"}

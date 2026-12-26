@@ -76,14 +76,16 @@ def search(db: DB, query: str, post=requests.post) -> dict:
             continue
         if _SKIP.search(title) or (_WOMENS.search(title) and not _MENS.search(title)):
             continue
-        items.append({
-            "store": store,
-            "store_name": next(s.name for s in SEARCHED if s.key == store),
-            "title": title,
-            "price": price,
-            "url": link,
-            "image": r.get("imageUrl"),
-            "category": category_of(title),
-        })
+        items.append(
+            {
+                "store": store,
+                "store_name": next(s.name for s in SEARCHED if s.key == store),
+                "title": title,
+                "price": price,
+                "url": link,
+                "image": r.get("imageUrl"),
+                "category": category_of(title),
+            }
+        )
     db.put(key, items)
     return {"items": items, "cached": False, "used_today": used_today(db), "cap": DAILY_CAP}

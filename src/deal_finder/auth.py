@@ -68,6 +68,11 @@ def check_password(given: str) -> bool:
 
 def set_cookie(response) -> None:
     response.set_cookie(
-        COOKIE, token(), max_age=LIFETIME, httponly=True, samesite="lax",
-        secure=ON_VERCEL, path="/",
+        COOKIE,
+        token(),
+        max_age=LIFETIME,
+        httponly=True,
+        samesite="lax",
+        secure=ON_VERCEL,
+        path="/",
     )

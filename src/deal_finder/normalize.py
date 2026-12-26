@@ -3,14 +3,28 @@
 from __future__ import annotations
 
 import html
+import json
 import re
 from dataclasses import dataclass, field
+from typing import Any
 
 from deal_finder.stores import Store
 
 CATEGORIES = [
-    "Suits", "Tailoring", "Shirts", "Polos", "T-shirts", "Knitwear", "Sweats",
-    "Outerwear", "Trousers", "Jeans", "Shorts", "Swim", "Shoes", "Accessories",
+    "Suits",
+    "Tailoring",
+    "Shirts",
+    "Polos",
+    "T-shirts",
+    "Knitwear",
+    "Sweats",
+    "Outerwear",
+    "Trousers",
+    "Jeans",
+    "Shorts",
+    "Swim",
+    "Shoes",
+    "Accessories",
 ]
 
 # First match wins, so the order settles clashes: "t-shirt" before "shirt",
@@ -18,26 +32,29 @@ CATEGORIES = [
 # stays a shirt because shoes need a shoe word.
 _RULES: list[tuple[str, str]] = [
     ("Swim", r"swim|boardshort|board short"),
-    ("T-shirts", r"t-?shirt|\btee\b|\btees\b|\btank\b|singlet"),
+    ("T-shirts", r"\bt[- ]?shirt|\btee\b|\btees\b|\btank\b|singlet"),
     ("Polos", r"\bpolo"),
-    ("Trousers", r"suit pant|suit trouser|dress pant|trouser|chino|\bpants?\b|slack"),
+    ("Trousers", r"suit pant|suit trouser|dress pant|trouser|chino(?!s? shorts?\b)|\bpants?\b|slack"),
     ("Jeans", r"\bjeans?\b|denim pant"),
     ("Shorts", r"\bshorts?\b"),
     ("Suits", r"\bsuits?\b(?! jacket)|tuxedo|dinner suit"),
     ("Tailoring", r"blazer|sport ?coat|sports? jacket|suit jacket|waistcoat|\bvest\b"),
     ("Shoes", r"shoe|boot|loafer|sneaker|trainer|derby|brogue|chukka|\bmonk\b|slipper|sandal|espadrille"),
-    ("Shirts", r"shirt|overshirt"),
+    ("Shirts", r"(?<!sweat)shirt"),
     ("Accessories", r"\bscarf\b|\bscarves\b|beanie|\bgloves?\b"),  # before knitwear: "Knit Scarf"
-    ("Knitwear", r"knit|sweater|jumper|cardigan|crew ?neck|quarter zip|1/4 zip|merino|cashmere"),
+    ("Knitwear", r"knit|sweater|jumper|cardigan|crew ?neck(?!.*sweatshirt)|quarter zip|1/4 zip|merino|cashmere"),
     ("Sweats", r"hood|sweat|fleece|track ?top"),
     ("Outerwear", r"jacket|coat|parka|bomber|gilet|puffer|trench|overcoat|anorak"),
-    ("Accessories", r"\btie\b|\bties\b|belt|pocket square|scarf|\bhat\b|\bcap\b|beanie|wallet|cufflink|\bbag\b|glove|tie bar"),
+    (
+        "Accessories",
+        r"\btie\b|\bties\b|belt|pocket square|scarf|\bhat\b|\bcap\b|beanie|wallet|cufflink|\bbag\b|glove|tie bar",
+    ),
 ]
 _RULES_RE = [(c, re.compile(p, re.I)) for c, p in _RULES]
 
 # Things that are not clothes worth hunting, or not for men.
 _SKIP = re.compile(
-    r"gift ?card|underwear|\bbriefs?\b|\btrunks?\b|\bsocks?\b|sleepwear|pyjama|"
+    r"gift ?card|underwear|(?<!swim )\bbriefs?\b|(?<!swim )\btrunks?\b|\bsocks?\b|sleepwear|pyjama|"
     r"fragrance|candle|\bhome\b|kids|junior|optical|sunglass|\bsun\b|eyewear|"
     r"dress(?:es)?\b(?! (?:shirt|shoe|boot|pant|trouser))|\bskirt|\bbra\b|bikini|"
     r"alteration|voucher|sample|\bdonation|shipping protection|insurance|"
@@ -53,20 +70,49 @@ _MENS = re.compile(r"\b(men|mens|men's|male|him|gentlemen)\b", re.I)
 _WOMENS = re.compile(r"\b(women|womens|women's|ladies|female|her|womenswear)\b", re.I)
 
 NATURAL = (
-    "cotton", "linen", "flax", "wool", "merino", "cashmere", "silk", "hemp",
-    "alpaca", "mohair", "camel", "yak", "leather", "suede", "nubuck", "shearling",
-    "ramie", "jute", "calfskin",
+    "cotton",
+    "linen",
+    "flax",
+    "wool",
+    "merino",
+    "cashmere",
+    "silk",
+    "hemp",
+    "alpaca",
+    "mohair",
+    "camel",
+    "yak",
+    "leather",
+    "suede",
+    "nubuck",
+    "shearling",
+    "ramie",
+    "jute",
+    "calfskin",
 )
 STRETCH = ("elastane", "spandex", "lycra")
 SYNTHETIC = (
-    "polyester", "nylon", "polyamide", "acrylic", "polypropylene", "polyurethane",
-    "viscose", "rayon", "modal", "lyocell", "tencel", "acetate", "microfibre",
-    "microfiber", "faux leather", "vegan leather", "recycled poly", "cupro",
+    "polyester",
+    "nylon",
+    "polyamide",
+    "acrylic",
+    "polypropylene",
+    "polyurethane",
+    "viscose",
+    "rayon",
+    "modal",
+    "lyocell",
+    "tencel",
+    "acetate",
+    "microfibre",
+    "microfiber",
+    "faux leather",
+    "vegan leather",
+    "recycled poly",
+    "cupro",
 )
 _PERCENT = re.compile(r"(\d{1,3}(?:\.\d+)?)\s*%\s*([a-z][a-z \-]*)", re.I)
-_COMPOSITION = re.compile(
-    r"(?:\d{1,3}\s*%\s*[A-Za-z][A-Za-z ]{2,30}?(?:,|\s|$|\.|/|&|and)\s*){1,5}", re.I
-)
+_COMPOSITION = re.compile(r"(?:\d{1,3}\s*%\s*[A-Za-z][A-Za-z ]{2,30}?(?:,|\s|$|\.|/|&|and)\s*){1,5}", re.I)
 _SIZE_OPTION = re.compile(r"^(size|chest|waist|shoe size|fit size)$", re.I)
 _COLOUR_OPTION = re.compile(r"^colou?r$", re.I)
 
@@ -96,7 +142,7 @@ class Product:
         return round((self.was_price - self.price) / self.was_price * 100)
 
 
-def fabric_verdict(composition: str | None) -> str:
+def fabric_verdict(composition: str | None) -> str:  # noqa: PLR0911
     """natural, stretch (natural + up to 5% elastane), synthetic or unknown."""
     if not composition:
         return "unknown"
@@ -104,8 +150,8 @@ def fabric_verdict(composition: str | None) -> str:
     parts = _PERCENT.findall(text)
     if parts:
         stretch = 0.0
-        for pct, fibre in parts:
-            fibre = f" {fibre.strip()} "
+        for pct, name in parts:
+            fibre = f" {name.strip()} "
             if any(s in fibre for s in SYNTHETIC):
                 return "synthetic"
             if any(s in fibre for s in STRETCH):
@@ -122,14 +168,16 @@ def fabric_verdict(composition: str | None) -> str:
     return "unknown"
 
 
+# "Polo Wool Twill Blazer": Ralph Lauren's label, not a polo. "Knitted Polo" and "Polo Shirt" are.
+_POLO_LABEL = re.compile(r"\bpolo\b(?! shirt|\s*$)", re.I)
 _SLEEVE = re.compile(r"\b(short|long)[- ]?(sleeved?|slv)\b|\b[sl]/s\b", re.I)
 ONE_SIZE = re.compile(r"^(all|one size|os|o/s|default title|osfa|n/?a)$", re.I)
 
 
 def category_of(*texts: str) -> str | None:
     """First category whose rule matches, trying each text in turn."""
-    for text in texts:
-        text = _SLEEVE.sub(" ", text or "")
+    for raw in texts:
+        text = _SLEEVE.sub(" ", raw or "")
         for cat, rx in _RULES_RE:
             if rx.search(text):
                 return cat
@@ -150,9 +198,9 @@ def _strip_html(text: str | None) -> str:
 def composition_of(tags: list[str], body: str) -> str | None:
     for t in tags:
         key, _, val = t.partition(":")
-        if val and key.lower().strip() in ("comp", "x-ap21r_comp", "composition", "fabric", "material"):
-            if re.search(r"\d\s*%|" + "|".join(NATURAL + SYNTHETIC), val, re.I):
-                return re.sub(r"\s+", " ", val).strip()
+        named = val and key.lower().strip() in ("comp", "x-ap21r_comp", "composition", "fabric", "material")
+        if named and re.search(r"\d\s*%|" + "|".join(NATURAL + SYNTHETIC), val, re.I):
+            return re.sub(r"\s+", " ", val).strip()
     m = _COMPOSITION.search(_strip_html(body))
     return re.sub(r"\s+", " ", m.group(0)).strip(" ,.&/") if m else None
 
@@ -165,7 +213,37 @@ def _money(value) -> float | None:
     return v if v > 0 else None
 
 
-def from_shopify(store: Store, raw: dict) -> Product | None:
+def whole_suit(options: list[dict], variants: list[dict]) -> list[dict]:
+    """A suit whose jacket and trousers are sold as separate variants, as one variant priced
+    for both; otherwise the variants as they are. The cheapest piece alone is not a suit."""
+    kinds = [str(v).lower() for o in options if o.get("name") == "Type" for v in o.get("values") or []]
+    if not {"jackets", "trousers"} <= set(kinds):
+        return variants
+    at = next(i for i, o in enumerate(options) if o.get("name") == "Type") + 1
+    pieces = []
+    for kind in ("jackets", "trousers"):
+        found = [v for v in variants if str(v.get(f"option{at}")).lower() == kind]
+        if not found:
+            return variants
+        pieces.append(min(found, key=lambda v: (not v.get("available", True), float(v["price"]))))
+    return [
+        {
+            **pieces[0],
+            "price": sum(float(p["price"]) for p in pieces),
+            "compare_at_price": sum(_money(p.get("compare_at_price")) or float(p["price"]) for p in pieces),
+            "available": all(p.get("available", True) for p in pieces),
+        }
+    ]
+
+
+def product_from_row(row: dict) -> Product:
+    """A stored product, as a Product again."""
+    values: dict[str, Any] = {k: row[k] for k in Product.__dataclass_fields__}
+    values |= {k: json.loads(row[k] or "[]") for k in ("sizes", "tags")}
+    return Product(**values)
+
+
+def from_shopify(store: Store, raw: dict) -> Product | None:  # noqa: C901
     """Normalise one /products.json entry, or None if it is not menswear."""
     tags = raw.get("tags") or []
     if isinstance(tags, str):
@@ -190,6 +268,7 @@ def from_shopify(store: Store, raw: dict) -> Product | None:
     variants = [v for v in raw.get("variants") or [] if _money(v.get("price"))]
     if not variants:
         return None
+    variants = whole_suit(options, variants) if category == "Suits" else variants
     live = [v for v in variants if v.get("available", True)]
     pool = live or variants
     cheapest = min(pool, key=lambda v: float(v["price"]))
@@ -208,7 +287,14 @@ def from_shopify(store: Store, raw: dict) -> Product | None:
     if colour_idx is not None:
         colour = cheapest.get(f"option{colour_idx + 1}")
     if not colour:
-        colour = next((t.split(":", 1)[1] for t in tags if t.lower().startswith(("colour:", "x-colour:", "swatch:", "ap21colour:"))), None)
+        colour = next(
+            (
+                t.split(":", 1)[1]
+                for t in tags
+                if t.lower().startswith(("colour:", "x-colour:", "swatch:", "ap21colour:"))
+            ),
+            None,
+        )
 
     images = raw.get("images") or []
     image = images[0].get("src") if images else None
@@ -216,9 +302,8 @@ def from_shopify(store: Store, raw: dict) -> Product | None:
 
     brand = vendor.strip()
     squash = lambda t: re.sub(r"[^a-z0-9]", "", t.lower())  # noqa: E731
-    if (
-        squash(brand).startswith(squash(store.name))
-        or re.search(r"^(mens|womens|unisex)$|pty ltd|shop|venroy -|academy (women|kids)", brand, re.I)
+    if squash(brand).startswith(squash(store.name)) or re.search(
+        r"^(mens|womens|unisex)$|pty ltd|shop|venroy -|academy (women|kids)", brand, re.I
     ):
         brand = store.name
 
@@ -254,7 +339,10 @@ def from_listing(store: Store, raw: dict) -> Product | None:
         return None
     if _WOMENS.search(title) and not _MENS.search(title):
         return None
-    category = category_of(title, hint)
+    in_polos = not hint or "polo" in hint.lower()
+    category = category_of(title if in_polos else _POLO_LABEL.sub(" ", title), hint)
+    if category == "Outerwear" and hint == "suit" and "jacket" in title.lower():
+        category = "Tailoring"
     if not category:
         return None
     was = _money(raw.get("was"))

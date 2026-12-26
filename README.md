@@ -29,10 +29,10 @@ underwear, eyewear and shoe care.
 
 THE ICONIC and David Jones have no such feed, so Deal Finder reads their men's
 sale listings instead (`src/deal_finder/scrape.py`): every shoe on sale at
-both, plus the first pages of their clothing sales (about 2,600 items from
-THE ICONIC and 1,500 from David Jones, a couple of minutes each). Listings show
-no fabric, and David Jones shows only some sizes, so those items count as
-"size not stated". A shop redesign can break this; the Stores page then shows
+both, plus part of their clothing sales, best sellers first (about 2,600 items
+from THE ICONIC and 3,500 from David Jones, up to three minutes each). Listings show
+no colour or fabric, and David Jones shows only some sizes. **Stores → Read
+Details** opens each item's own page to fill those in, best deals first. A shop redesign can break this; the Stores page then shows
 that shop in red.
 
 Country Road blocks catalogue reads. You can search it on request through Serper (optional, about A$0.002 a search, capped per
@@ -51,11 +51,12 @@ Each item gets a score out of 100:
 | Dollars saved; full marks at $200 | 10 |
 | Lowest price we have recorded (after 3 days of tracking) | 15 |
 | Fabric: natural 15, natural with a little stretch 9, unknown 5, synthetic 0 | 15 |
-| Shop tier: premium 15, mid 8 | 15 |
+| Brand: its rank in the tier list, S 15, A 12, B 9, C 5, D 2, unranked 7 | 15 |
 
 Gazman and Oxford mark most of their range down all the time, so their "was"
 discounts count at half and carry a **Store-wide sale** badge. You can hide
-them in Filters. **Just dropped** means the price fell since an earlier check.
+them in Filters. THE ICONIC and David Jones count in full: only their sale
+pages are read, so how much of the shop is on sale isn't known. **Just dropped** means the price fell since an earlier check.
 
 ## Find your style
 
@@ -96,7 +97,7 @@ uv run deal_finder
 ```
 
 Open <http://127.0.0.1:8000> and tap **Refresh Deals** to download every
-catalogue, which takes under a minute. Shops only update when you tap it
+catalogue, which takes about three minutes (David Jones is the slowest; most shops take seconds). Shops only update when you tap it
 (or **Stores → Update Now**); nothing refreshes on a schedule.
 
 Keys are optional. Copy `.env.example` to `.env` to add them:
@@ -104,7 +105,8 @@ Keys are optional. Copy `.env.example` to `.env` to add them:
 * `ANTHROPIC_API_KEY` lets the Outfit page read free-text briefs with Claude.
   `OPENROUTER_API_KEY` does the same through OpenRouter (set
   `OPENROUTER_MODEL` to pick a different model).
-  That is one small call per new brief, and repeating a brief is free. Without
+  Either one also turns on **Match a photo**.
+  A brief is one small call, and repeating a brief is free. Without
   a key, looks like "office" or "summer wedding" use built-in presets, and
   lists like "navy blazer, white shirt, brown loafers" are read word by word.
 * `OPENROUTER_API_KEY` also turns on model style labels (see
@@ -132,7 +134,7 @@ Vercel's free Hobby plan and Neon's free Postgres plan.
 4. **Redeploy** (Deployments → ⋯ → Redeploy) so the variables take effect.
 
 Open the site, sign in and tap **Refresh Deals**. It downloads every catalogue,
-four shops at a time, in about a minute; you can browse as each shop arrives.
+four shops at a time, in about three minutes; you can browse as each shop arrives.
 Prices only update when you tap it again: there is no scheduled refresh.
 
 To try hosted mode locally: `VERCEL=1 APP_PASSWORD=… DATABASE_URL=postgresql://… uv run uvicorn app:app`.
@@ -148,8 +150,15 @@ To try hosted mode locally: `VERCEL=1 APP_PASSWORD=… DATABASE_URL=postgresql:/
   shops and natural fibres; **Filters** adds discount, price range, fabric,
   look, occasion and particular shops, and every filter you turn on shows as
   a chip you can tap to remove. Sort by best deal, discount, price or newest.
+  Opening an item checks its price, sizes and stock with the shop, at most
+  once an hour, and says if it has sold out.
   Tap an item to see its price history, sizes in stock (yours highlighted),
   its colours, the looks and occasions it suits, and why it scored as it did.
+* **Brands**: a tier list. Every brand is ranked S (benchmark makers) to D (fast
+  fashion or mostly logo) for make, materials and name. The ranks are opinions,
+  set in `brands.py`: tap a brand to browse its deals or move it, and your rank
+  wins everywhere, including deal scores. **Top brands** in Deals and Outfit
+  keeps to S and A.
 * **For You**: complete looks from today's deals, picked for you. The first
   visit asks four quick questions: which looks feel like you (up to three),
   what you dress for, colours you love and never wear, and your budget per
@@ -163,6 +172,13 @@ To try hosted mode locally: `VERCEL=1 APP_PASSWORD=… DATABASE_URL=postgresql:/
 * **Outfit**: describe what you need, or just pick a look and an occasion, and
   set a budget. You get up to three outfits that go together, mixing shops,
   within budget and in your sizes, with alternatives to tap and swap.
+  **Match a photo** (paid, about 2 US cents) has Claude read the pieces in an
+  outfit photo, then fills them from today's deals for free. A photo is only
+  paid for once, ten a day at most (`DEAL_FINDER_PHOTO_CAP`), and is never stored.
+* **Wardrobe**: a few pieces that all go together, chosen to make the most
+  outfits for your budget. Add what you already own ("navy chinos"), or tap
+  **I Own This** on a suggestion: owned pieces count in outfits and cost
+  nothing. It's free: no model calls.
 * **Insights**: the whole market at a glance. Total markdowns, how many
   items are on sale and how deep the cuts go, price drops per day over the
   last 30 days, which shops and categories have the most on sale, and the
@@ -172,9 +188,11 @@ To try hosted mode locally: `VERCEL=1 APP_PASSWORD=… DATABASE_URL=postgresql:/
 * **Stores**: your sizes, each shop's status, paid-search usage, and how many
   items have model style labels.
 
-The design follows Apple's Human Interface Guidelines: system font, iOS
-colours with automatic dark mode, grouped lists, segmented controls, switches
-and sheets. It uses a sidebar on wide screens and a tab bar on phones.
+The design is a tailor's room. Today's best deals hang on a 3D rail you can drag
+and brush past, and a tape measure draws every price to scale: yellow for what
+you pay, an outline for what you save. Light is blue shirting and dark is a navy
+chalk stripe. Where 3D is missing or slow, the rail hangs flat.
+See [docs/BRAND.md](docs/BRAND.md).
 
 ![Outfit builder](docs/outfit.jpg)
 
@@ -200,10 +218,14 @@ src/deal_finder/
 ├── normalize.py   raw product → category, fabric, colour, sizes, price, was price
 ├── db.py          SQLite or Postgres: products, price history, saved items, settings
 ├── auth.py        the hosted app's password
+├── brands.py      the brand tier list, and your own changes to it
+├── details.py     one product's own page: live price and stock, colour, fabric
 ├── deals.py       deal score, search and filters, shop mixing
 ├── analytics.py   market-wide numbers for the Insights page
 ├── style.py       style labels: looks, occasions, formality (free rules; optional model)
 ├── stylist.py     brief → shopping list (presets, keywords, or Claude) → up to three outfits
+├── photo.py       optional paid reading of an outfit photo
+├── wardrobe.py    fewest pieces, most outfits, counting what you own
 ├── foryou.py      your style profile → a feed of complete looks; "not for me" and saved looks
 ├── extra.py       optional paid search for shops that block catalogue reads
 ├── main.py        command line
@@ -213,15 +235,29 @@ src/deal_finder/
 Data lives in `data/deals.db` locally, or in Postgres when `DATABASE_URL` is
 set (as on Vercel). Delete the file to start afresh.
 
-## Tests
+## Working on it
+
+You also need Node 22.22 or later (26 recommended), for the checks only; the app itself has no build step.
+
+```bash
+uv sync
+npm install        # also installs the pre-commit hook and Playwright's browser
+npm run dev        # the app on http://127.0.0.1:8000, reloading as you edit
+npm run check      # every check: lint, format, types, unit tests, end-to-end tests
+```
+
+`docs/` holds the spec, tech stack, code standards, process, brand and status;
+start with [docs/STATUS.md](docs/STATUS.md).
 
 ```bash
 uv run pytest
 TEST_DATABASE_URL=postgresql://localhost/test uv run pytest   # also run every database test on Postgres
 ```
 
-The tests cover categories, fabric rules, menswear filtering, price tracking,
-scoring, sizes, search, style labels and their daily cap, outfits and how
-looks vary and avoid clashes, the Claude calls (with fake clients), paid
-search limits, sign-in and the API. None of them use the network. GitHub
-runs them on SQLite and Postgres for every push (`.github/workflows/tests.yml`).
+The unit tests cover categories, fabric rules, menswear filtering, price
+tracking, scoring, sizes, search, style labels and their daily cap, outfits and
+how looks vary and avoid clashes, the Claude calls (with fake clients), paid
+search limits, sign-in and the API. The end-to-end tests drive the real pages
+against made-up shops. None of them use the network. GitHub runs everything
+for every push, with the database tests on SQLite and Postgres
+(`.github/workflows/tests.yml`).

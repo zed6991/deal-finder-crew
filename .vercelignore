@@ -4,3 +4,15 @@ skills-lock.json
 .venv/
 tests/
 docs/
+# Development tools. Without package.json, Vercel sees a plain Python app.
+e2e/
+node_modules/
+package.json
+package-lock.json
+.npmrc
+.nvmrc
+lefthook.yml
+*.config.*
+tsconfig.json
+.prettierrc.json
+.prettierignore
