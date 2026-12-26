@@ -4,6 +4,7 @@ Everything in `docs/SPEC.md` is built.
 
 - **Catalogue**: 13 Shopify shops, THE ICONIC and David Jones, refreshed on request. Country Road is searched through Serper when a key is set.
 - **Pages**: Deals, Brands, For You, Outfit (with photo matching), Wardrobe, Insights, Saved and Stores.
+- **Look**: the 3D rail, the tape measure and the cloth pages in `docs/BRAND.md`, with a flat rail where 3D is missing or slow.
 - **Command line**: sync, deals, outfit and label.
 - **Hosting**: Vercel with Neon Postgres, behind a password.
 - **Checks**: `npm run check`, a pre-commit hook, and GitHub Actions.
@@ -14,6 +15,9 @@ Everything in `docs/SPEC.md` is built.
 - Photo matching is tested with a fake client only; it has not yet read a real photo.
 - `main.py`, the command line, has no tests.
 - `create_app`, `search`, `build_outfit` and `app.js` are over the complexity limits (see `docs/PROCESS.md`).
+
+- Shops can keep listing an item after taking its page down. It ranks as a deal until someone opens it and the live check finds it gone.
+- THE ICONIC and David Jones photos have not been tried on the 3D rail. If their servers refuse, those items hang as plain cloth with the brand's name.
 
 ## Commands
 

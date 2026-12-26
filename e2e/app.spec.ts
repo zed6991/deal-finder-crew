@@ -12,6 +12,32 @@ test("deals lead with the best one and can be searched", async ({ page }) => {
   await expect(page.getByRole("button", { name: /Bowral White Linen Shirt/ })).toHaveCount(0);
 });
 
+test("the rail steps through the best deals, and loops", async ({ page }) => {
+  await page.goto("/");
+  const stage = page.getByRole("region", { name: "Today’s best deal" });
+  await expect(stage).toContainText("Today’s best deal");
+  const best = await stage.getByRole("heading").innerText();
+  await stage.getByRole("button", { name: "Next deal" }).click();
+  await expect(stage).toContainText("2nd best deal");
+  await expect(stage.getByRole("heading")).not.toHaveText(best);
+  await stage.getByRole("button", { name: "Previous deal" }).click();
+  await stage.getByRole("button", { name: "Previous deal" }).click();
+  await stage.getByRole("button", { name: "Next deal" }).click();
+  await expect(stage.getByRole("heading")).toHaveText(best);
+  await stage.getByRole("button", { name: "See Details" }).click();
+  await expect(page.getByRole("dialog").getByRole("heading", { level: 2 })).toHaveText(best);
+});
+
+test("without 3D, the deals still hang on a flat rail", async ({ page }) => {
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = () => null;
+  });
+  await page.goto("/");
+  await expect(page.locator(".flat-piece.front")).toBeVisible();
+  await page.getByRole("button", { name: "Next deal" }).click();
+  await expect(page.locator(".stage")).toContainText("2nd best deal");
+});
+
 test("a saved item appears in Saved and can be removed", async ({ page }) => {
   await page.goto("/");
   const card = page.getByRole("button", { name: /Bowral White Linen Shirt/ }).first();

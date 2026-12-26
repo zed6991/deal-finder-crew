@@ -165,7 +165,7 @@ export function sparkline(history, current) {
 
 let lastFocus = null;
 
-export function openSheet(title, content) {
+export function openSheet(title, content, cls = "") {
   const sheet = $("#sheet");
   const backdrop = $("#sheet-backdrop");
   // Swapping content in an open sheet (another colour) keeps the original return point.
@@ -175,9 +175,9 @@ export function openSheet(title, content) {
     el("div", { class: "grabber" }),
     title ? el("div", { class: "sheet-bar" }, el("h2", { id: "sheet-title", text: title }), close) : el("div", { class: "sheet-head" }, close),
     ...content.filter(Boolean));
+  sheet.className = `sheet ${cls}`;
   sheet.hidden = false;
   backdrop.hidden = false;
-  sheet.classList.remove("closing");
   backdrop.classList.remove("closing");
   document.body.style.overflow = "hidden";
   sheet.scrollTop = 0;
@@ -193,5 +193,8 @@ export function closeSheet() {
   document.body.style.overflow = "";
   setTimeout(() => { sheet.hidden = true; backdrop.hidden = true; lastFocus?.focus?.(); }, 250);
 }
-$("#sheet-backdrop").addEventListener("click", closeSheet);
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
+// The sign-in page shares this module but has no sheet.
+if ($("#sheet")) {
+  $("#sheet-backdrop").addEventListener("click", closeSheet);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
+}

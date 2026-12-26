@@ -1,22 +1,23 @@
-/* The brand tier list: a coloured rank, what it means, and its brands. */
+/* The brand tier list: the better the rank, the bigger the names. */
 
 .tier-badge {
-  flex: none; display: inline-grid; place-items: center; align-self: center;
-  width: 18px; height: 18px; border-radius: 6px;
-  background: var(--tier, var(--fill-2)); color: #fff; font-size: 11px; font-weight: 700; line-height: 1;
+  flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 3px;
+  background: var(--fill-2); color: var(--label); font-size: 13px; font-weight: 800; line-height: 1;
 }
-.tier-badge.large { width: 44px; height: 44px; border-radius: 13px; font-size: 24px; }
-.tier-s { --tier: var(--indigo); }
-.tier-a { --tier: var(--blue); }
-.tier-b { --tier: var(--green-text); }
-.tier-c { --tier: var(--orange); }
-.tier-d, .tier-– { --tier: var(--fill-2); color: var(--label); }
+.tier-badge.tier-s { background: var(--tape); color: var(--on-tape); }
+.tier-badge.tier-a { background: var(--action); color: var(--on-action); }
+.tier-badge.large { width: auto; height: auto; background: none; color: var(--label); font-size: clamp(64px, 11vw, 150px); line-height: 0.76; font-weight: 850; font-stretch: 125%; letter-spacing: -0.06em; }
 
-.tier-search { display: flex; margin: 16px 0; }
-.tiers { display: grid; gap: 14px; }
-.tier-row { background: var(--bg-raised); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); }
-.tier-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
-.tier-head p { margin: 0; color: var(--label-2); font-size: 15px; line-height: 1.35; }
-.tier-row .chip { background: var(--fill); box-shadow: none; }
-.tier-row .chip .i { color: var(--blue); }
-.tier-count, .tier-none { color: var(--label-2); font-size: 13px; }
+.tier-search { max-width: 480px; margin: 22px 0 36px; }
+.tier-row { display: grid; gap: 18px 40px; padding: 30px 0; border-top: 2px solid var(--label); }
+@media (min-width: 900px) { .tier-row { grid-template-columns: 300px minmax(0, 1fr); } }
+.tier-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; }
+.tier-head p { flex: 1 1 200px; margin: 0; color: var(--label-2); }
+@media (min-width: 900px) { .tier-head { flex-direction: column; } .tier-head p { flex: none; } }
+.tier-row .chips { align-content: flex-start; }
+.tier-row .chip { background: var(--bg-raised); }
+.tier-row:nth-child(1) .chip { min-height: 64px; padding: 0 20px; background: var(--tape); color: var(--on-tape); font-size: 26px; font-weight: 750; font-stretch: 110%; letter-spacing: -0.03em; }
+.tier-row:nth-child(1) .tier-count { color: inherit; }
+.tier-row:nth-child(2) .chip { min-height: 50px; padding: 0 17px; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+.tier-row:nth-child(3) .chip { min-height: 44px; font-size: 17px; }
+.tier-count, .tier-none { color: var(--label-2); font-size: 14px; font-weight: 500; font-stretch: 100%; letter-spacing: 0; font-variant-numeric: tabular-nums; }

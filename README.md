@@ -188,9 +188,11 @@ To try hosted mode locally: `VERCEL=1 APP_PASSWORD=… DATABASE_URL=postgresql:/
 * **Stores**: your sizes, each shop's status, paid-search usage, and how many
   items have model style labels.
 
-The design follows Apple's Human Interface Guidelines: system font, iOS
-colours with automatic dark mode, grouped lists, segmented controls, switches
-and sheets. It uses a sidebar on wide screens and a tab bar on phones.
+The design is a tailor's room. Today's best deals hang on a 3D rail you can drag
+and brush past, and a tape measure draws every price to scale: yellow for what
+you pay, an outline for what you save. Light is blue shirting and dark is a navy
+chalk stripe. Where 3D is missing or slow, the rail hangs flat.
+See [docs/BRAND.md](docs/BRAND.md).
 
 ![Outfit builder](docs/outfit.jpg)
 

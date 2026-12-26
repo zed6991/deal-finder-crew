@@ -23,8 +23,9 @@ from deal_finder.sync import Syncer
 log = logging.getLogger(__name__)
 
 STATIC = Path(__file__).parent / "static"
+VENDOR = Path(__file__).parent / "vendor"
 DEFAULT_SETTINGS = {"sizes": {g: "" for g in SIZE_GROUPS}}
-OPEN_PATHS = ("/login", "/api/login", "/static/", "/favicon.ico")
+OPEN_PATHS = ("/login", "/api/login", "/static/", "/vendor/", "/favicon.ico")
 
 
 class SavedLook(BaseModel):
@@ -538,4 +539,5 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None, page_get: det
         return FileResponse(STATIC / "index.html")
 
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
+    app.mount("/vendor", StaticFiles(directory=VENDOR), name="vendor")
     return app

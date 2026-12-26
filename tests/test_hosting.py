@@ -54,6 +54,7 @@ def test_password_protects_pages_and_api(make):
     assert r.headers["location"] == "/login"
     assert c.get("/api/deals").status_code == 401
     assert c.get("/static/app.css").status_code == 200  # assets stay public
+    assert c.get("/vendor/three.min.js").status_code == 200  # the sign-in page uses it
     assert c.get("/login").status_code == 200
 
     assert c.post("/api/login", json={"password": "wrong"}).status_code == 401

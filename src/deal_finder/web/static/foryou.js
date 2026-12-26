@@ -191,7 +191,7 @@ async function feed(app, profile, round = 0) {
   show(page("For You", { actions: [edit] },
     subtitle,
     !sizesSet && el("div", { class: "notice" },
-      el("div", { class: "badge-icon", style: "background:var(--blue)" }, icon("shirt")),
+      el("div", { class: "badge-icon", style: "background:var(--tape)" }, icon("shirt")),
       el("div", {}, el("h3", { text: "Add your sizes" }),
         el("p", { text: "Looks only use pieces in your sizes once you’ve added them." }),
         el("button", { class: "btn", onclick: () => onboarding(app, profile) }, "Add Sizes"))),

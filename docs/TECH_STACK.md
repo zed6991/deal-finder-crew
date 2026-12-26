@@ -2,7 +2,8 @@
 
 - `src/deal_finder/`: Python 3.10 to 3.13 with uv, FastAPI and Pydantic. `README.md` lists what each module does.
 - **Database**: SQLite on your own machine, Postgres (Neon) when `DATABASE_URL` is set. No ORM.
-- **Front end** (`src/deal_finder/web/static/`): plain HTML, CSS and JS modules, with no framework and no build step.
+- **Front end** (`src/deal_finder/web/static/`): plain HTML, CSS and JS modules, with no framework and no build step. Deals and sign-in use three.js for the rail, loaded after the page.
+- **Third-party front-end files** (`src/deal_finder/web/vendor/`): three.js and the Archivo font, kept in the repo and served at `/vendor`. Its README says where each came from and how to update it.
 - **Models**: Claude through the official `anthropic` SDK, pointed at OpenRouter when `OPENROUTER_API_KEY` is set.
 - **Hosting**: Vercel, from `app.py` and `vercel.json`.
 - **Checks**: ruff, pyright and pytest; ESLint, Prettier and tsc; Playwright. Node is only for these. `.vercelignore` hides `package.json` from Vercel, so it still sees a plain Python app: add any new Node or tool file there.
