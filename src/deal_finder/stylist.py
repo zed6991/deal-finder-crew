@@ -18,6 +18,7 @@ import logging
 import os
 import re
 from collections.abc import Callable
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, Field
@@ -530,7 +531,7 @@ def theme_note(d: dict, plan: Plan) -> str:
 
 def _rank_kind(slot: Slot, items: list[dict], plan: Plan | None) -> list[dict]:
     kind, _ = garments.wanted(slot.category, slot.garment)
-    items = [d for d in items if kind.accepts(garments.kind_of(d["category"], d["title"]))]
+    items = [d for d in items if garments.same_garment(slot.category, slot.garment, d)]
     for d in items:
         d["colour_points"] = garments.colour_points(slot.colours, d)
         words = 12 * sum(_has(d, [w]) for w in slot.keywords)
@@ -556,8 +557,8 @@ def rank_for(slot: Slot, items: list[dict], strict: bool, plan: Plan | None = No
     """Best matches first.
 
     A named garment is a rule: only that kind is returned, even if that is
-    nothing. Its colour is a preference, closest first. For any other list the shopper wrote ("navy blazer"), the named garment and colour
-    are requirements whenever anything meets them. For a preset look they only
+    nothing. Its colour is a preference, closest first. For any other list the
+    shopper wrote ("navy blazer"), the named garment and colour are requirements whenever anything meets them. For a preset look they only
     lift matching pieces up the ranking. The plan's look and occasion lift
     pieces labelled for them.
     """
@@ -576,6 +577,29 @@ def rank_for(slot: Slot, items: list[dict], strict: bool, plan: Plan | None = No
             1,
         )
     return sorted(items, key=lambda d: -d["fit"])
+
+
+def _held_back(db: DB, slot: Slot, f: Filters, sizes: dict[str, str] | None) -> dict:
+    """Why a named garment came up empty: how many there are without the options
+    picked, and which of them, turned off alone, would show some."""
+
+    def count(**changes: Any) -> int:
+        items = search(db, replace(f, **changes), sizes)["items"]
+        return sum(garments.same_garment(slot.category, slot.garment, d) for d in items)
+
+    options: dict[str, dict] = {
+        name: off
+        for name, on, off in [
+            ("Fabric", f.fabric != "any", {"fabric": "any"}),
+            ("In my sizes", f.my_sizes, {"my_sizes": False}),
+            ("Top brands only", bool(f.min_tier), {"min_tier": ""}),
+            ("Premium shops only", f.premium_only, {"premium_only": False}),
+        ]
+        if on
+    }
+    everything = count(**{k: v for off in options.values() for k, v in off.items()}) if options else 0
+    alone = [name for name, off in options.items() if everything and count(**off)]
+    return {"count": everything, "options": alone or list(options)}
 
 
 def clash(d: dict, chosen: list[dict]) -> float:
@@ -629,6 +653,7 @@ def build_outfit(  # noqa: C901, PLR0913, PLR0917
     `strict_look` strongly prefers pieces labelled with the plan's look."""
     base = base or Filters()
     pools = []
+    held_back: list[dict | None] = []
     for slot in plan.slots:
         f = Filters(
             categories=garments.wanted(slot.category, slot.garment)[1] if slot.garment else [slot.category],
@@ -653,6 +678,7 @@ def build_outfit(  # noqa: C901, PLR0913, PLR0917
         for d in ranked:
             d["theme_note"] = _note(d, slot, plan)
         pools.append(ranked[:60])
+        held_back.append(_held_back(db, slot, f, sizes) if slot.garment and not ranked else None)
 
     looks: list[dict] = []
     earlier: set[str] = set(used or ())  # product families used by earlier looks
@@ -701,7 +727,15 @@ def build_outfit(  # noqa: C901, PLR0913, PLR0917
             if d["id"] not in seen and len(alternates) < 8:
                 seen.add(d["id"])
                 alternates.append(d)
-        slots.append({"slot": slot.model_dump(), "pick": pick, "alternates": alternates, "none": not pool})
+        slots.append(
+            {
+                "slot": slot.model_dump(),
+                "pick": pick,
+                "alternates": alternates,
+                "none": not pool,
+                "held_back": held_back[i],
+            }
+        )
 
     top = looks[0] if looks else _summary(first, budget)
     return {

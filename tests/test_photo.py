@@ -95,3 +95,12 @@ def test_photo_api_fills_the_outfit_or_says_what_is_wrong(db, claude, monkeypatc
     monkeypatch.delenv("ANTHROPIC_API_KEY")
     monkeypatch.delenv("ANTHROPIC_AUTH_TOKEN", raising=False)
     assert "to turn on photos" in send(jpeg(b"newer")).json()["detail"]
+
+
+def test_a_fabric_guessed_from_a_photo_is_never_a_rule(db, claude):
+    PLAN.fabric = "natural"
+    try:
+        assert photo.read(db, jpeg()).fabric == "any"
+        assert photo.read(db, jpeg()).fabric == "any"  # and a reading kept from before
+    finally:
+        PLAN.fabric = "any"

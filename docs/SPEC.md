@@ -24,7 +24,7 @@ Deal Finder reads the public catalogues of Australian menswear shops, keeps ever
 - One broken shop never stops the others. It shows in red in Stores.
 - The hosted app is on the open internet, so every page is behind `APP_PASSWORD`.
 
-- The kind of garment asked for is a rule. If no shop has a puffer vest, that piece is left empty; it is never filled with a denim jacket. Colour can be close.
+- The kind of garment asked for is a rule. If no shop has a puffer vest, that piece is left empty; it is never filled with a denim jacket. Colour can be close. An empty piece says why: the options that hid it, or that no shop has one.
 - A theme's brands are our reading of published guides, so the page always shows them. A theme we don't know says so and never falls back in silence.
 
 ## Not for now

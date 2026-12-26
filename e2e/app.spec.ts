@@ -213,7 +213,8 @@ for (const way of ["chosen", "pasted", "dropped"]) {
     }, way);
     await expect(page.getByRole("img", { name: "Your outfit photo" })).toBeVisible();
     await expect(page.locator(".slot").first()).toContainText("Bowral White Linen Shirt");
-    await expect(page.locator(".slot").last()).toContainText("No puffer vest is on sale");
+    await expect(page.locator(".slot").last()).toContainText("No puffer vest in these shops right now");
+    await expect(page.locator(".slot").last()).not.toContainText("null");
   });
 }
 
