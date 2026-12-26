@@ -17,7 +17,7 @@ Deal Finder reads the public catalogues of Australian menswear shops, keeps ever
 - It costs nothing by default. Anything paid (Claude, OpenRouter, Serper) is optional, capped or cached, and shown to the person as paid.
 - A shop's "was" price is a claim, not a fact. Shops that mark down most of their range count at half and carry a badge.
 - Menswear only. Gift cards, socks, underwear, eyewear and shoe care are left out.
-- Shops refresh only when the person asks, never on a schedule. Reads are polite: one page at a time per shop, with waits and retries.
+- Shops refresh only when the person asks, never on a schedule. Opening an item checks that one item. Reads are polite: one page at a time per shop, with waits and retries.
 - One broken shop never stops the others. It shows in red in Stores.
 - The hosted app is on the open internet, so every page is behind `APP_PASSWORD`.
 

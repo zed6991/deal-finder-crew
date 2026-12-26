@@ -53,6 +53,9 @@ CREATE TABLE IF NOT EXISTS syncs (
 CREATE TABLE IF NOT EXISTS kv (
     key TEXT PRIMARY KEY, value TEXT, at TEXT
 );
+CREATE TABLE IF NOT EXISTS checks (
+    product_id TEXT PRIMARY KEY, at TEXT
+);
 CREATE TABLE IF NOT EXISTS styles (
     product_id TEXT PRIMARY KEY, data TEXT, model TEXT, version INTEGER, at TEXT
 );
@@ -216,6 +219,11 @@ class DB:
                 continue
             seen.add(p.id)
             prev = old.get(p.id)
+            # Listings carry no colour or fabric: keep what the product's own page said.
+            if prev and p.colour is None:
+                p.colour = prev["colour"]
+            if prev and p.composition is None:
+                p.composition, p.fabric = prev["composition"], prev["fabric"]
             new = dict(
                 id=p.id,
                 store=p.store,
@@ -272,6 +280,52 @@ class DB:
             ]
         )
         return {"added": added, "changed": changed, "removed": len(gone), "count": len(seen)}
+
+    def refresh(self, found: dict[str, Product | None]) -> None:
+        """Update single products from their own pages. None means no longer sold."""
+        at = now()
+        steps: list[tuple[str, list | tuple]] = []
+        for pid, p in found.items():
+            steps.append((_upsert("checks", ["product_id", "at"], "product_id"), (pid, at)))
+            if p is None:
+                steps.append(("UPDATE products SET active = 0, in_stock = 0 WHERE id = ?", (pid,)))
+                continue
+            steps.append(
+                (
+                    "UPDATE products SET colour = ?, composition = ?, fabric = ?, sizes = ?, in_stock = ?, "
+                    "was_price = ? WHERE id = ?",
+                    (p.colour, p.composition, p.fabric, json.dumps(p.sizes), int(p.in_stock), p.was_price, pid),
+                )
+            )
+            before = self.product(pid)
+            if before and abs(before["price"] - p.price) > 0.005:
+                steps += [
+                    (
+                        "UPDATE products SET price = ?, prev_price = ?, price_changed_at = ?, low_price = ?, "
+                        "high_price = ? WHERE id = ?",
+                        (
+                            p.price,
+                            before["price"],
+                            at,
+                            min(before["low_price"], p.price),
+                            max(before["high_price"], p.price),
+                            pid,
+                        ),
+                    ),
+                    (
+                        "INSERT INTO prices (product_id, at, price, was_price) VALUES (?, ?, ?, ?)",
+                        (pid, at, p.price, p.was_price),
+                    ),
+                ]
+        if steps:
+            version = json.dumps(f"checks:{time.time_ns()}")
+            steps.append((_upsert("kv", ["key", "value", "at"], "key"), ("catalogue_version", version, at)))
+            self._write(steps)
+
+    def checked(self, ids: list[str] | None = None) -> dict[str, str]:
+        """When each product's own page was last read."""
+        where = f" WHERE product_id IN ({', '.join('?' * len(ids))})" if ids else ""
+        return {r["product_id"]: r["at"] for r in self.query(f"SELECT product_id, at FROM checks{where}", ids or ())}  # noqa: S608
 
     def sync_failed(self, store: str, error: str) -> None:
         self._write(

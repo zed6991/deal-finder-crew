@@ -2,6 +2,7 @@
 // builder, and views rendered from the JSON API.
 
 import { brandsView } from "./brands.js";
+import { checkLive, detailsGroup, soldOut } from "./details.js";
 import { foryouView } from "./foryou.js";
 import { insightsView } from "./insights.js";
 import {
@@ -656,6 +657,11 @@ function whyScore(d) {
 async function openProduct(id, colours = null) {
   let d;
   try { d = await api(`/products/${encodeURIComponent(id)}`); } catch (err) { toast(err.message); return; }
+  showProduct(d, colours);
+  checkLive(d, (fresh) => showProduct(fresh, colours));
+}
+
+function showProduct(d, colours) {
   const url = safeUrl(d.url);
   const pct = offPct(d);
   const ringColour = d.score >= 75 ? "var(--green)" : d.score >= 55 ? "var(--blue)" : "var(--label-3)";
@@ -683,13 +689,14 @@ async function openProduct(id, colours = null) {
     ["Colour", d.colour],
     ["Fabric", [d.composition, fabricText].filter(Boolean).join(" · ")],
     d.saved_price != null && ["Price when saved", money(d.saved_price)],
+    ["Checked with the shop", d.checked_at && ago(d.checked_at)],
     ["Tracking since", d.first_seen ? new Date(d.first_seen).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" }) : "—"],
   ].filter((f) => f && f[1]);
 
   const why = whyScore(d);
 
   openSheet(null, [
-    el("div", { class: "detail-hero" },
+    el("div", { class: "detail-hero", "data-product": d.id },
       el("div", { class: "well" }, imageWell(d, 900), pct > 0 && el("span", { class: "pill sale", text: `−${pct}%` })),
       el("div", {},
         el("div", { class: "brand-line" }, el("b", { text: d.brand }), d.brand !== d.store_name && el("span", { text: `at ${d.store_name}` })),
@@ -697,7 +704,7 @@ async function openProduct(id, colours = null) {
         el("div", { class: "detail-price" },
           el("span", { class: `price${pct ? " sale" : ""}`, text: money(d.price) }),
           (d.was_price || d.prev_price) && el("span", { class: "was", text: money(d.was_price || d.prev_price) }),
-          el("span", { class: `pill ${labelClass(d.label)}`, text: d.label })),
+          soldOut(d) ? el("span", { class: "pill sale", text: "Sold out" }) : el("span", { class: `pill ${labelClass(d.label)}`, text: d.label })),
         d.badges.length > 0 && el("div", { class: "badges", style: "margin:-6px 0 12px" }, badges(d)),
         el("div", { class: "score-line" }, ring,
           el("div", {}, el("div", { class: "k", text: "Deal score" }),
@@ -715,6 +722,7 @@ async function openProduct(id, colours = null) {
     d.sizes.length > 0 && el("div", { class: "group-label", text: "Sizes in stock" }),
     d.sizes.length > 0 && el("div", { class: "group" }, el("div", { class: "size-chips" },
       d.sizes.map((s) => el("span", { class: mine.includes(s.toLowerCase()) ? "mine" : "", text: s })))),
+    !d.sizes.length && !soldOut(d) && d.category !== "Accessories" && el("p", { class: "group-footer", text: `Sizes not stated. Check your size at ${d.store_name}.` }),
     el("div", { class: "group-label", text: "Details" }),
     el("div", { class: "group" }, facts.map(([k, v]) => el("div", { class: "row" }, el("span", { text: k }), el("span", { class: "value", text: v })))),
   ]);
@@ -902,6 +910,7 @@ function storesView() {
           el("span", { class: "sub", text: s.ok === false ? `Couldn’t update: ${s.error || "unknown error"}`
             : `${s.products.toLocaleString()} items · ${s.on_sale.toLocaleString()} marked down${s.storewide ? " (store-wide)" : ""} · ${ago(s.synced_at)}` })),
         el("span", { class: "value", style: "font-size:13px", text: s.tier === "premium" ? "Premium" : "Mid" })))),
+    ...detailsGroup(),
     el("div", { class: "group-label", text: "Searched on request · paid" }),
     el("div", { class: "group" }, searched.map((s) =>
       el("div", { class: "row" }, el("span", { class: "grow", text: s.name }), el("span", { class: "value", style: "font-size:13px", text: status.extra ? "Ready" : "Needs key" })))),

@@ -17,15 +17,15 @@ A Brands page ranks every brand S, A, B, C or D. The ranks are an editorial star
 
 One reader, `details.py`, takes a product's page (or Shopify's `.js`) and returns colour, fabric, sizes, price and whether it is still sold. Opening an item checks it. A button in Stores fills in the best-ranked items that lack a colour or fabric, politely and within one request's time limit.
 
-- [ ] Each shop kind is parsed from a trimmed copy of a real page (unit tests)
-- [ ] Opening an item updates its price, history, stock, colour and fabric, at most once an hour, and a shop that fails to answer leaves it unchanged (API test)
-- [ ] A later sync keeps the colour and fabric already read (unit test)
-- [ ] Searching a colour finds a David Jones item after its details are read (unit test)
+- [x] Each shop kind is parsed from a trimmed copy of a real page (unit tests)
+- [x] Opening an item updates its price, history, stock, colour and fabric, at most once an hour, and a shop that fails to answer leaves it unchanged (API test)
+- [x] A later sync keeps the colour and fabric already read (unit test)
+- [x] Searching a colour finds a David Jones item after its details are read (unit test)
 
 ## Phase 3: honest suits and sizes
 
-- [ ] A suit listing whose pieces are sold separately shows the price of the whole suit (unit test with M.J. Bale's Caprera data)
-- [ ] An item with no sizes says "Sizes not stated", and one that is sold out says so (end-to-end test)
+- [x] A suit listing whose pieces are sold separately shows the price of the whole suit (unit test with M.J. Bale's Caprera data)
+- [x] An item with no sizes says "Sizes not stated", and one that is sold out says so (end-to-end test)
 
 ## Phase 4: wardrobe
 

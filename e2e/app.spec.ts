@@ -58,6 +58,19 @@ test("a brand can be browsed, moved and put back", async ({ page }) => {
   await expect(page.getByRole("button", { name: /Cuba Stone Chino Pant/ })).toHaveCount(0);
 });
 
+test("a suit sold in pieces shows the price of both, and says sizes are not stated", async ({ page }) => {
+  await page.goto("/#/deals?category=Suits");
+  await page.getByRole("button", { name: /Fitzroy Black Wool Suit, \$498/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("Sizes not stated");
+});
+
+test("opening an item checks it, and one that is gone says so", async ({ page }) => {
+  await page.goto("/");
+  await page.getByPlaceholder(/^Search brands/).fill("marley");
+  await page.getByRole("button", { name: /Marley Merino Knit Jumper/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("Sold out");
+});
+
 test("every page opens on a phone", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));

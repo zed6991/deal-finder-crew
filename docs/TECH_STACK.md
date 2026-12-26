@@ -16,6 +16,7 @@
 
 - Category, gender and skip rules are in `normalize.py`. Rule order matters; add a test in `tests/test_normalize.py` for any new case.
 - THE ICONIC and David Jones are read from their men's sale listing pages (`scrape.py`, store kind `listing`). The parsers depend on each site's markup; when one breaks, the shop syncs 0 items and shows red in Stores: refresh the markup copies in `tests/test_scrape.py` and fix the parser. Match on structure and screen-reader text, not class names.
+- One product's own page is read in `details.py`: Shopify's `.js`, or the structured data (`ld+json`) at THE ICONIC and David Jones.
 - Scoring is in `deals.py`. Keep the README's scoring table in step with it.
 - Style labels are in `style.py`: free rules for every product, optional model labels stored in the `styles` table. Keep the vocabulary (`AESTHETICS`, `OCCASIONS`) in step with the README, and bump `LABEL_VERSION` when it changes.
 - Claude calls are in `stylist.py` and `style.py`.

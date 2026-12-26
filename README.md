@@ -31,8 +31,8 @@ THE ICONIC and David Jones have no such feed, so Deal Finder reads their men's
 sale listings instead (`src/deal_finder/scrape.py`): every shoe on sale at
 both, plus part of their clothing sales, best sellers first (about 2,600 items
 from THE ICONIC and 3,500 from David Jones, up to three minutes each). Listings show
-no fabric, and David Jones shows only some sizes, so those items count as
-"size not stated". A shop redesign can break this; the Stores page then shows
+no colour or fabric, and David Jones shows only some sizes. **Stores → Read
+Details** opens each item's own page to fill those in, best deals first. A shop redesign can break this; the Stores page then shows
 that shop in red.
 
 Country Road blocks catalogue reads. You can search it on request through Serper (optional, about A$0.002 a search, capped per
@@ -149,6 +149,8 @@ To try hosted mode locally: `VERCEL=1 APP_PASSWORD=… DATABASE_URL=postgresql:/
   shops and natural fibres; **Filters** adds discount, price range, fabric,
   look, occasion and particular shops, and every filter you turn on shows as
   a chip you can tap to remove. Sort by best deal, discount, price or newest.
+  Opening an item checks its price, sizes and stock with the shop, at most
+  once an hour, and says if it has sold out.
   Tap an item to see its price history, sizes in stock (yours highlighted),
   its colours, the looks and occasions it suits, and why it scored as it did.
 * **Brands**: a tier list. Every brand is ranked S (benchmark makers) to D (fast
@@ -207,6 +209,7 @@ src/deal_finder/
 ├── db.py          SQLite or Postgres: products, price history, saved items, settings
 ├── auth.py        the hosted app's password
 ├── brands.py      the brand tier list, and your own changes to it
+├── details.py     one product's own page: live price and stock, colour, fabric
 ├── deals.py       deal score, search and filters, shop mixing
 ├── analytics.py   market-wide numbers for the Insights page
 ├── style.py       style labels: looks, occasions, formality (free rules; optional model)

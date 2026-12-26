@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 
-from deal_finder import analytics, auth, brands, extra, foryou, style, stylist
+from deal_finder import analytics, auth, brands, details, extra, foryou, style, stylist
 from deal_finder.db import DB, ON_VERCEL
 from deal_finder.deals import SIZE_GROUPS, Filters, sale_shares, score_row, search
 from deal_finder.normalize import CATEGORIES
@@ -72,7 +72,7 @@ class Login(BaseModel):
     password: str = Field(max_length=200)
 
 
-def create_app(db: DB | None = None, syncer: Syncer | None = None) -> FastAPI:  # noqa: C901, PLR0915
+def create_app(db: DB | None = None, syncer: Syncer | None = None, page_get: details.Get = details._get) -> FastAPI:  # noqa: C901, PLR0915
     db = db or DB()
     syncer = syncer or Syncer(db)
     app = FastAPI(title="Deal Finder", docs_url=None if ON_VERCEL else "/api/docs", redoc_url=None)
@@ -260,12 +260,35 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None) -> FastAPI:  
 
     @app.get("/api/products/{pid:path}")
     def product(pid: str) -> dict:
-        d = item(pid)
+        row = db.product(pid)
+        if row is None:
+            raise HTTPException(404, "No such product")
+        d = score_row(row, sale_shares(db), ranks=brands.tiers(db))
+        d["active"] = bool(row["active"])
+        d["checked_at"] = db.checked([pid]).get(pid)
         saved = db.saved().get(pid)
         d["history"] = db.history(pid)
         d["saved"] = bool(saved)
         d["saved_price"] = saved["saved_price"] if saved else None
         return d
+
+    @app.post("/api/check/{pid:path}")
+    def check_product(pid: str) -> dict:
+        """The item as its shop shows it now."""
+        row = db.product(pid)
+        if row is None:
+            raise HTTPException(404, "No such product")
+        details.check(db, row, page_get)
+        return product(pid)
+
+    @app.get("/api/details")
+    def details_progress() -> dict:
+        total = search(db, Filters(stores=details.LISTINGS, min_discount=1, limit=1))["total"]
+        return {"read": total - len(details.missing(db)), "total": total}
+
+    @app.post("/api/details")
+    def fill_details() -> dict:
+        return details.fill(db, page_get)
 
     @app.get("/api/saved")
     def saved_items() -> list[dict]:

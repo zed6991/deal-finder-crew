@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import html
+import json
 import re
 from dataclasses import dataclass, field
+from typing import Any
 
 from deal_finder.stores import Store
 
@@ -211,6 +213,36 @@ def _money(value) -> float | None:
     return v if v > 0 else None
 
 
+def whole_suit(options: list[dict], variants: list[dict]) -> list[dict]:
+    """A suit whose jacket and trousers are sold as separate variants, as one variant priced
+    for both; otherwise the variants as they are. The cheapest piece alone is not a suit."""
+    kinds = [str(v).lower() for o in options if o.get("name") == "Type" for v in o.get("values") or []]
+    if not {"jackets", "trousers"} <= set(kinds):
+        return variants
+    at = next(i for i, o in enumerate(options) if o.get("name") == "Type") + 1
+    pieces = []
+    for kind in ("jackets", "trousers"):
+        found = [v for v in variants if str(v.get(f"option{at}")).lower() == kind]
+        if not found:
+            return variants
+        pieces.append(min(found, key=lambda v: (not v.get("available", True), float(v["price"]))))
+    return [
+        {
+            **pieces[0],
+            "price": sum(float(p["price"]) for p in pieces),
+            "compare_at_price": sum(_money(p.get("compare_at_price")) or float(p["price"]) for p in pieces),
+            "available": all(p.get("available", True) for p in pieces),
+        }
+    ]
+
+
+def product_from_row(row: dict) -> Product:
+    """A stored product, as a Product again."""
+    values: dict[str, Any] = {k: row[k] for k in Product.__dataclass_fields__}
+    values |= {k: json.loads(row[k] or "[]") for k in ("sizes", "tags")}
+    return Product(**values)
+
+
 def from_shopify(store: Store, raw: dict) -> Product | None:  # noqa: C901
     """Normalise one /products.json entry, or None if it is not menswear."""
     tags = raw.get("tags") or []
@@ -236,6 +268,7 @@ def from_shopify(store: Store, raw: dict) -> Product | None:  # noqa: C901
     variants = [v for v in raw.get("variants") or [] if _money(v.get("price"))]
     if not variants:
         return None
+    variants = whole_suit(options, variants) if category == "Suits" else variants
     live = [v for v in variants if v.get("available", True)]
     pool = live or variants
     cheapest = min(pool, key=lambda v: float(v["price"]))
