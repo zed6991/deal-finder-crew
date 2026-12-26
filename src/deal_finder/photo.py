@@ -23,7 +23,8 @@ MAX_BYTES = 3_000_000  # the page shrinks photos first; a hosted request holds 4
 
 SYSTEM = f"""You read outfit photos for a menswear shopper, so similar pieces can be found
 in Australian shops. List each visible piece of clothing, up to 7, most
-important first: its category (one of: {", ".join(CATEGORIES)}), its colour as
+important first: its garment, naming the exact kind and how it is made (puffer
+vest, denim jacket, chelsea boots, crew neck jumper), its category (one of: {", ".join(CATEGORIES)}), its colour as
 one plain word such as navy, white, stone or brown, and 1 to 4 short keywords
 likely to appear in product names (garment, fabric, cut). If the photo shows
 several outfits, read the most prominent one. Name the look in two or three
@@ -50,7 +51,7 @@ def _decode(image: str) -> bytes:
 def read(db: DB, image: str) -> Plan:
     """The pieces in a base64 JPEG. ValueError says what is wrong, in words for the person."""
     data = _decode(image)
-    key = "photo:" + hashlib.sha256(stylist.ai_model().encode() + data).hexdigest()[:24]
+    key = "photo2:" + hashlib.sha256(stylist.ai_model().encode() + data).hexdigest()[:24]
     if hit := db.get(key):
         return Plan.model_validate(hit)
     if not stylist.ai_available():

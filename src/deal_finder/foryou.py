@@ -19,7 +19,10 @@ from deal_finder.deals import Filters
 from deal_finder.stores import BY_KEY
 from deal_finder.style import AESTHETICS, OCCASIONS
 from deal_finder.stylist import COLOURS, build_outfit, family, plan_free
+from deal_finder.themes import THEMES
 
+# Themes first; old money is both a theme and a look, so it appears once.
+LOOKS = {**{key: t.name for key, t in THEMES.items()}, **AESTHETICS}
 MAX_LOOKS = 6
 MAX_DISLIKED = 500
 MAX_SAVED_LOOKS = 30
@@ -28,7 +31,7 @@ SAVED_KEY = "foryou:saved"
 
 
 class Profile(BaseModel):
-    aesthetics: list[str] = Field(default_factory=list, max_length=3)
+    aesthetics: list[str] = Field(default_factory=list, max_length=3)  # looks and themes, from LOOKS
     occasions: list[str] = Field(default_factory=list, max_length=5)
     colours: list[str] = Field(default_factory=list, max_length=12)  # colours you like
     avoid: list[str] = Field(default_factory=list, max_length=12)  # colours you never wear
@@ -43,7 +46,7 @@ class Profile(BaseModel):
 
         return self.model_copy(
             update={
-                "aesthetics": keep(self.aesthetics, AESTHETICS),
+                "aesthetics": keep(self.aesthetics, LOOKS),
                 "occasions": keep(self.occasions, OCCASIONS),
                 "colours": keep(self.colours, COLOURS),
                 "avoid": keep(self.avoid, COLOURS),
@@ -130,7 +133,7 @@ def looks(db: DB, profile: Profile, sizes: dict[str, str], round_: int = 0) -> d
     for aesthetic, occasion in pairs(profile):
         plan = plan_free("", aesthetic, occasion)
         plan = plan.model_copy(
-            update={"slots": [s.model_copy(update={"colours": profile.colours}) for s in plan.slots]}
+            update={"slots": [s.model_copy(update={"colours": profile.colours or s.colours}) for s in plan.slots]}
         )
         base = Filters(stores=stores, my_sizes=sized)
         built = build_outfit(db, plan, profile.budget, sizes, base, allowed=allowed, used=used, strict_look=True)

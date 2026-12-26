@@ -1,5 +1,6 @@
 import pytest
 
+from deal_finder import brands
 from deal_finder.normalize import category_of, fabric_verdict, from_shopify, is_mens
 from deal_finder.stores import BY_KEY
 
@@ -32,6 +33,13 @@ from .conftest import raw
         ("Linen Overshirt", "Shirts"),
         ("Stretch Cotton Chino Shorts", "Shorts"),
         ("Stretch Cotton Chino", "Trousers"),
+        ("Lightweight Puffer Vest - Navy", "Outerwear"),
+        ("RETRO NUPTSE VEST", "Outerwear"),
+        ("Men's Nano Puff® Vest", "Outerwear"),
+        ("Mail Wool Crepe Five Button Evening Vest", "Tailoring"),
+        ("STIRLING VEST", "Tailoring"),
+        ("Merino V Neck Knit Vest", "Knitwear"),
+        ("LONG SLEEVE RASH VEST", "Swim"),
     ],
 )
 def test_category_of(text, category):
@@ -128,3 +136,51 @@ def test_dress_boots_are_shoes_not_dresses(mjbale):
     boot = from_shopify(mjbale, raw("boot", "Talan Chelsea Boot", 169, ptype="Dress Boots"))
     assert boot is not None
     assert boot.category == "Shoes"
+
+
+@pytest.mark.parametrize(
+    ("store", "ptype", "title", "category"),
+    [
+        ("kathmandu", "Travel Knits", "Men's Seeker 8.5\" Tight Shorts", "Shorts"),
+        ("kathmandu", "Merino Lightweight", "Men's 100% Merino T-shirt", "T-shirts"),
+        ("universalstore", "Shirts & Polos", "Mens Flannel Oversize Shirt", "Shirts"),
+        ("salomon", "Insulated Hooded Jacket", "Mens MOUNTAIN FLEX", "Outerwear"),
+        ("patagonia", "Vest", "Men's Down Sweater Vest", "Outerwear"),
+        ("mjbale", "Vest", "Kingston Wool Vest", "Tailoring"),
+    ],
+)
+def test_a_vague_shop_type_gives_way_to_the_name(store, ptype, title, category):
+    product = from_shopify(BY_KEY[store], raw("x", title, 50, ptype=ptype))
+    assert product
+    assert product.category == category
+
+
+@pytest.mark.parametrize(
+    ("ptype", "title"),
+    [
+        ("Non-Apparel,Wetsuits", "Men's R1 Yulex Front-Zip Full Suit"),
+        ("Running Vest With Flasks", "Mens ACTIVE SKIN 12"),
+        ("Alpine Boots", "Mens S/PRO SUPRA"),
+        ("Hiking Bag", "Mens AEROTREK 40"),
+        ("Pants-Men", "Sabre Bib Men's"),
+    ],
+)
+def test_sports_gear_is_left_out(ptype, title):
+    assert from_shopify(BY_KEY["salomon"], raw("x", title, 50, ptype=ptype)) is None
+
+
+def test_unisex_items_count_when_marked_for_men():
+    salomon = BY_KEY["salomon"]
+    assert is_mens(salomon, "XT-6 Sneakers Gender:Mens Gender:Womens Unisex")
+    assert not is_mens(salomon, "XT-6 Sneakers Gender:Womens Unisex")
+    assert not is_mens(salomon, "XT-6 Sneakers Gender:Mens Gender:Womens")
+
+
+def test_a_shop_with_its_own_label_has_one_brand():
+    for store in (s for s in BY_KEY.values() if s.own_label):
+        product = from_shopify(store, raw("x", "Mens Jacket", 50, vendor="PA"))
+        assert product
+        assert product.brand == store.name
+        assert brands.DEFAULTS[brands.key_of(product.brand)]
+    assert brands.key_of("Arcteryx") == brands.key_of("Arc'Teryx")
+    assert brands.key_of("MM6") == brands.key_of("MM6 Maison Margiela")

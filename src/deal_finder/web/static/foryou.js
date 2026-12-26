@@ -53,7 +53,7 @@ async function onboarding(app, existing) {
   next.addEventListener("click", async () => {
     if (step < STEPS.length - 1) { step++; draw(); return; }
     if (!draft.aesthetics.length && !draft.occasions.length) {
-      toast("Pick a look or an occasion first");
+      toast("Pick a theme, look or occasion first");
       step = draft.aesthetics.length ? 1 : 0;
       draw();
       return;
@@ -76,7 +76,7 @@ async function onboarding(app, existing) {
   }
 
   function lookTiles() {
-    return el("div", { class: "style-tiles" }, Object.entries(st.aesthetics).map(([key, label]) => {
+    return el("div", { class: "style-tiles" }, Object.entries(st.looks).map(([key, label]) => {
       const pics = (samples[key] || []).map((s) => sized(s.image, 360)).filter(Boolean);
       const on = draft.aesthetics.includes(key);
       const tile = el("button", { type: "button", class: `style-tile${on ? " on" : ""}`, "aria-pressed": String(on) },
@@ -150,7 +150,7 @@ async function onboarding(app, existing) {
 
   function draw() {
     const content = [
-      () => [el("p", { class: "step-lead", text: "Which looks feel like you? Pick up to three." }), lookTiles()],
+      () => [el("p", { class: "step-lead", text: "Who do you want to dress like? Pick up to three." }), lookTiles()],
       () => [el("p", { class: "step-lead", text: "What do you need outfits for? Pick any." }), checkRows(st.occasions, draft.occasions, 5),
         el("p", { class: "group-footer", text: "Each look you picked is paired with each of these, so you get an outfit for every one." })],
       () => [el("p", { class: "step-lead", text: "Colours you love wearing" }), colourChips(draft.colours, draft.avoid),
@@ -215,7 +215,7 @@ async function feed(app, profile, round = 0) {
   if (!r.profile) return onboarding(app, null);
   profile = r.profile;
 
-  const names = profile.aesthetics.map((a) => st.aesthetics[a]).filter(Boolean);
+  const names = profile.aesthetics.map((a) => st.looks[a]).filter(Boolean);
   subtitle.textContent = r.looks.length
     ? `${r.looks.length} ${r.looks.length === 1 ? "look" : "looks"} from today’s deals${names.length ? ` · ${names.join(", ")}` : ""}${r.sized ? " · in your sizes" : ""}`
     : "";

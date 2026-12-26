@@ -118,7 +118,7 @@ def test_save_a_look(client):
 
 def test_style_samples(client):
     r = client.get("/api/foryou/samples").json()
-    assert set(r) == set(foryou.AESTHETICS)
+    assert set(r) == set(foryou.LOOKS)
     assert all(len(v) <= 3 for v in r.values())
 
 

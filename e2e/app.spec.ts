@@ -22,7 +22,7 @@ test("filters apply at once, and their counts match what they show", async ({ pa
   await expect(filters.locator("label").filter({ hasText: "Navy" })).toContainText("1");
   await expect(filters.getByRole("link", { name: /^Suits/ })).toContainText("1");
   await page.getByRole("button", { name: "Remove filter: Navy" }).click();
-  await expect(cards).toHaveCount(6);
+  await expect(cards).toHaveCount(7);
 
   await filters.getByLabel("Maximum price").fill("70");
   await expect(cards).toHaveCount(2);
@@ -36,7 +36,7 @@ test("on a phone, filters open in a sheet that says how many deals are left", as
   await page.goto("/");
   await page.getByRole("button", { name: "Filters" }).click();
   const sheet = page.getByRole("dialog");
-  await expect(sheet.getByRole("button", { name: "Show 6 Deals" })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Show 7 Deals" })).toBeVisible();
   await sheet.getByText("50%", { exact: true }).click();
   await sheet.getByRole("button", { name: "Show 4 Deals" }).click();
   await expect(sheet).toBeHidden();
@@ -78,6 +78,52 @@ test("an outfit is built within the budget, without a paid call", async ({ page 
   await expect(page.getByText("Bowral White Linen Shirt").first()).toBeVisible();
   await expect(page.getByText("Cuba Stone Chino Pant").first()).toBeVisible();
   await expect(page.getByText("Hume Leather Loafer").first()).toBeVisible();
+});
+
+test("Deals can be kept to a theme, with its brands and a reason on each card", async ({ page }) => {
+  await page.goto("/");
+  const filters = page.getByRole("complementary", { name: "Filters" });
+  const cards = page.locator(".grid article");
+  await filters.locator("label").filter({ hasText: "Tech" }).click();
+  await expect(cards.first()).toContainText("Arc'teryx is a tech staple");
+  await expect(page.locator(".theme-note")).toContainText("Known for Arc'teryx, Patagonia, lululemon");
+  await expect(cards.filter({ hasText: "Kingston Navy Wool Suit" })).toHaveCount(0);
+  await expect(filters.locator("label").filter({ hasText: "Tech" })).toContainText(String(await cards.count()));
+  await page.getByRole("button", { name: "Remove filter: Tech" }).click();
+  await expect(cards).toHaveCount(7);
+});
+
+test("an outfit can be built for a theme, picked or typed", async ({ page }) => {
+  await page.goto("/#/outfit");
+  await page.getByRole("button", { name: "Tech", exact: true }).click();
+  await page.getByRole("button", { name: "Build Outfit" }).click();
+  await expect(page.locator(".slot").first()).toContainText("Arc'teryx is a tech staple");
+  await expect(page.locator(".theme-note")).toContainText("Patagonia");
+  await page.getByRole("button", { name: "Tech", exact: true }).click();
+  await page.getByRole("textbox").first().fill("finance professional");
+  await page.getByRole("button", { name: "Build Outfit" }).click();
+  await expect(page.locator(".summary")).toContainText("Finance");
+  await page.getByRole("link", { name: "See All Finance Deals" }).click();
+  await expect(page.locator(".theme-note")).toContainText("Charles Tyrwhitt");
+});
+
+test("without a key, a theme we do not know offers the ones we do", async ({ page }) => {
+  await page.goto("/#/outfit");
+  await page.getByRole("textbox").first().fill("Melbourne barista");
+  await page.getByRole("button", { name: "Build Outfit" }).click();
+  const empty = page.locator(".empty");
+  await expect(empty).toContainText("We don’t know that one yet");
+  await empty.getByRole("button", { name: "Creative" }).click();
+  await expect(page.locator(".summary")).toContainText("Creative");
+});
+
+test("For You takes a theme", async ({ page }) => {
+  await page.goto("/#/foryou");
+  await page.getByRole("button", { name: "Tech", exact: true }).click();
+  for (const name of ["Next", "Skip", "Next", "Show My Looks"]) {
+    await page.getByRole("button", { name }).click();
+  }
+  await expect(page.locator(".look").first()).toContainText("Beta Shell Jacket");
 });
 
 test("a brand can be browsed, moved and put back", async ({ page }) => {
@@ -134,6 +180,42 @@ test("without a key, matching a photo says how to turn it on", async ({ page }) 
   await expect(page.locator("#view")).toContainText("Find an outfit like one in a photo");
   await expect(page.locator("#view")).toContainText("Add ANTHROPIC_API_KEY or OPENROUTER_API_KEY to .env to turn on");
 });
+
+for (const way of ["chosen", "pasted", "dropped"]) {
+  test(`a ${way} photo shows with its matches, and a missing garment stays empty`, async ({ page }) => {
+    await page.route("**/api/status", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...((await response.json()) as object), ai: true } });
+    });
+    // The paid reading is faked; the free matching of what it saw is real.
+    await page.route("**/api/photo", async (route) => {
+      const { budget } = route.request().postDataJSON() as { budget: number };
+      const brief = "white linen shirt and black puffer vest";
+      const response = await route.fetch({ url: "/api/outfit", postData: { brief, budget, my_sizes: false } });
+      await route.fulfill({ response });
+    });
+    await page.goto("/#/outfit");
+    await expect(page.getByRole("button", { name: "Choose Photo" })).toBeEnabled();
+    await page.evaluate(async (how) => {
+      const canvas = document.createElement("canvas");
+      const blob = await new Promise<Blob | null>((done) => {
+        canvas.toBlob(done);
+      });
+      const data = new DataTransfer();
+      if (blob) data.items.add(new File([blob], "outfit.png", { type: "image/png" }));
+      const input = document.querySelector<HTMLInputElement>("input[type=file]");
+      if (how === "pasted") document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data }));
+      if (how === "dropped") input?.closest(".group")?.dispatchEvent(new DragEvent("drop", { dataTransfer: data }));
+      if (how === "chosen" && input) {
+        input.files = data.files;
+        input.dispatchEvent(new Event("change"));
+      }
+    }, way);
+    await expect(page.getByRole("img", { name: "Your outfit photo" })).toBeVisible();
+    await expect(page.locator(".slot").first()).toContainText("Bowral White Linen Shirt");
+    await expect(page.locator(".slot").last()).toContainText("No puffer vest is on sale");
+  });
+}
 
 test("every page opens on a phone", async ({ page }) => {
   const errors: string[] = [];

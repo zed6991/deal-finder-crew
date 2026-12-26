@@ -3,10 +3,11 @@
 
 import { brandsView } from "./brands.js";
 import { checkLive, detailsGroup, soldOut } from "./details.js";
-import { activePills, brandList, clearFilters, DEFAULT_FILTERS, filterPanel, queryString } from "./filters.js";
+import { activePills, brandList, clearFilters, filterPanel, queryString, savedFilters } from "./filters.js";
 import { foryouView } from "./foryou.js";
 import { insightsView } from "./insights.js";
 import { photoGroup } from "./photo.js";
+import { lookRows, themeNote, unknownTheme } from "./themes.js";
 import { wardrobeView } from "./wardrobe.js";
 import {
   $, el, icon, safeUrl, money, ago, sized, api, local, toast,
@@ -17,7 +18,7 @@ const view = $("#view");
 
 // ── App state ───────────────────────────────────────────────
 
-let status = { stores: [], categories: [], settings: { sizes: {} }, size_groups: {}, aesthetics: {}, occasions: {} };
+let status = { stores: [], categories: [], settings: { sizes: {} }, size_groups: {}, aesthetics: {}, occasions: {}, themes: {} };
 let poll = null;
 
 // Each shop refreshes in its own request, so every request stays well inside
@@ -229,8 +230,9 @@ function sizeLine(d) {
     d.sizes.map((s) => el("span", { class: mine.includes(s.toLowerCase()) ? "mine" : "", text: s })));
 }
 
-// One reason to look, not five: the strongest signal a card has.
+// One reason to look, not five: why it suits the theme picked, or the strongest signal a card has.
 function signal(d) {
+  if (d.theme_note) return el("div", { class: "signal quiet", text: d.theme_note });
   const has = (b) => (d.badges || []).includes(b);
   const [text, cls] = has("Lowest price seen") ? ["Lowest price seen", "low"]
     : has("Just dropped") ? ["Just dropped", "drop"]
@@ -248,7 +250,7 @@ const skeletons = (n = 12) => Array.from({ length: n }, () => el("div", { class:
 
 // ── Deals ───────────────────────────────────────────────────
 
-let filters = { ...structuredClone(DEFAULT_FILTERS), ...local.get("df.filters", {}) };
+let filters = savedFilters(local.get("df.filters", {}));
 const saveFilters = () => local.set("df.filters", { ...filters, category: [] });
 const SORTS = [["score", "Best deal"], ["discount", "Biggest discount"], ["price", "Price: low to high"], ["price_desc", "Price: high to low"], ["newest", "Newest"]];
 
@@ -285,6 +287,7 @@ async function dealsView(params) {
   const cat = params.get("category");
   filters.category = cat ? [cat] : [];
   if (params.get("min_tier")) filters.min_tier = params.get("min_tier");
+  if (params.get("theme") in status.themes) filters.theme = [params.get("theme")];
   saveFilters();
 
   // A shop or brand link narrows this visit only; saved filters stay as they are.
@@ -300,6 +303,7 @@ async function dealsView(params) {
   const extraBox = el("div");
   const count = el("span", { class: "page-count", "aria-live": "polite" });
   const pills = el("div", { class: "pills" });
+  const about = el("div");
   const apply = () => { saveFilters(); load(); };
   const search = searchBox(apply);
   const sort = el("select", { class: "select", "aria-label": "Sort by" }, SORTS.map(([v, t]) => el("option", { value: v, text: t, selected: v === filters.sort })));
@@ -328,6 +332,7 @@ async function dealsView(params) {
 
   function drawPills() {
     const active = activePills(filters, { status, brands });
+    about.replaceChildren(filters.theme.length === 1 ? themeNote(status.themes[filters.theme[0]]) : "");
     filterBtn.replaceChildren(icon("sliders"), "Filters", active.length ? el("span", { class: "badge-count", text: active.length }) : "");
     pills.replaceChildren(
       ...(brand || shop ? [el("a", { class: "pill-btn", href: "#/deals", "aria-label": `Remove filter: ${title}` }, title, icon("xmark"))] : []),
@@ -387,7 +392,7 @@ async function dealsView(params) {
     el("aside", { class: "shop-side", "aria-label": "Filters" }, side),
     el("div", { class: "shop-main" },
       el("div", { class: "toolbar" }, search, filterBtn, sort),
-      chips, pills, grid, sentinel, more, extraBox));
+      chips, pills, about, grid, sentinel, more, extraBox));
   show(page(title, { note: count }, storageNotice(), isSyncing() && status.empty ? syncingNotice() : null, shopFloor));
   const current = chips.querySelector("[aria-current]");
   if (current) chips.scrollLeft = current.offsetLeft - 60;
@@ -406,7 +411,7 @@ function extraPrompt(q, box) {
   if (!q || !status.extra) return;
   box.append(el("div", { class: "group" },
     el("button", { class: "row row-btn", onclick: () => runExtra(q, box) }, icon("search"),
-      el("div", { class: "grow" }, el("span", { text: `Search Country Road for “${q}”` }),
+      el("div", { class: "grow" }, el("span", { text: `Search Country Road and lululemon for “${q}”` }),
         el("span", { class: "sub", text: `Paid search · ${status.extra_used_today} of ${status.extra_cap} used today · cached for a day` })),
       icon("chevron", "chev"))));
 }
@@ -557,13 +562,14 @@ function showProduct(d, colours) {
 
 // ── Outfit ──────────────────────────────────────────────────
 
-const IDEAS = ["Old money date night", "Office, navy and grey", "Summer wedding", "Weekend, relaxed", "Winter layers", "Navy blazer, white shirt, brown loafers"];
+const IDEAS = ["Dress like a tech person", "Finance professional", "Uni student", "Old money date night", "Summer wedding", "Navy blazer, white shirt, brown loafers"];
 
 function outfitView() {
   const last = local.get("df.outfit", {});
-  const form = { brief: "", aesthetic: "", occasion: "", budget: 600, use_ai: false, my_sizes: true, premium_only: false, min_tier: "", fabric: "any", include_storewide: true, ...last };
+  const form = { brief: "", theme: "", aesthetic: "", occasion: "", budget: 600, use_ai: false, my_sizes: true, premium_only: false, min_tier: "", fabric: "any", include_storewide: true, ...last };
+  if (form.aesthetic in status.themes) Object.assign(form, { theme: form.aesthetic, aesthetic: "" }); // saved before themes
 
-  const brief = el("textarea", { rows: 3, maxlength: 400, "aria-label": "Describe what you need", placeholder: "What’s it for? e.g. smart casual dinner, navy and stone. Or list pieces: navy blazer, white shirt, brown loafers" });
+  const brief = el("textarea", { rows: 3, maxlength: 400, "aria-label": "Describe what you need", placeholder: "Who or what for? e.g. tech person, or smart casual dinner in navy. Or list pieces: navy blazer, white shirt, brown loafers" });
   brief.value = form.brief;
   const ideas = el("div", { class: "chips" }, IDEAS.map((i) => el("button", { type: "button", class: "chip", text: i, onclick: () => { brief.value = i; brief.focus(); } })));
 
@@ -577,12 +583,12 @@ function outfitView() {
   const results = el("div", {}, emptyState("sparkles", "Your outfit appears here", "Describe a look or pick one, set a budget, then build it."));
   const go = el("button", { type: "submit", class: "btn primary large" }, icon("sparkles"), "Build Outfit");
 
+  const outfitLooks = lookRows(form, status);
   const formEl = el("form", {},
     el("div", { class: "composer" }, brief, ideas),
-    el("div", { class: "group-label", text: "Look and occasion" }),
+    el("div", { class: "group-label", text: "Theme and occasion" }),
     el("div", { class: "group" },
-      el("div", { class: "row stack" }, el("span", { class: "row-label", text: "Look" }),
-        choiceChips(status.aesthetics, form.aesthetic, (v) => { form.aesthetic = v; })),
+      outfitLooks,
       el("div", { class: "row stack" }, el("span", { class: "row-label", text: "Occasion" }),
         choiceChips(status.occasions, form.occasion, (v) => { form.occasion = v; }))),
     el("p", { class: "group-footer", text: "Optional. Picks here beat what the brief suggests. Pick one and you can leave the brief empty." }),
@@ -607,13 +613,15 @@ function outfitView() {
   formEl.addEventListener("submit", async (e) => {
     e.preventDefault();
     const body = { ...form, brief: brief.value.trim(), budget: Number(budget.value), use_ai: form.use_ai && status.ai };
-    if (body.brief.length < 2 && !body.aesthetic && !body.occasion) { brief.focus(); toast("Describe what you need, or pick a look"); return; }
+    if (body.brief.length < 2 && !body.theme && !body.aesthetic && !body.occasion) { brief.focus(); toast("Describe what you need, or pick a theme"); return; }
     local.set("df.outfit", body);
     go.disabled = true;
     results.replaceChildren(el("div", { class: "result-meta" }, el("span", { class: "spinner" }), el("span", { text: body.use_ai ? "Reading your brief…" : "Picking pieces…" })));
     reveal(results);
     try {
-      renderOutfit(await api("/outfit", { method: "POST", body: JSON.stringify(body) }), results);
+      const r = await api("/outfit", { method: "POST", body: JSON.stringify(body) });
+      if (r.plan.understood) renderOutfit(r, results);
+      else results.replaceChildren(unknownTheme({ status, onpick: (theme) => { brief.value = ""; Object.assign(form, { theme, aesthetic: "" }); outfitLooks.draw(); formEl.requestSubmit(); } }));
     } catch (err) {
       results.replaceChildren(el("div", { class: "error-card", text: err.message }));
     }
@@ -622,10 +630,14 @@ function outfitView() {
 
   const photo = photoGroup({ status, results, options: () => ({ ...form, budget: Number(budget.value) }), onresult: (r) => { renderOutfit(r, results); refreshStatus(); } });
   show(page("Outfit", { actions: [el("a", { class: "btn", href: "#/wardrobe" }, icon("shirt"), "Build a Wardrobe")] },
-    el("p", { class: "subtitle", text: "Describe a look, or pick one, and set a budget. You get up to three outfits that go together, with other options for every piece." }),
+    el("p", { class: "subtitle", text: "Say who you want to dress like, or describe a look, and set a budget. You get up to three outfits that go together, with other options for every piece." }),
     storageNotice(), status.empty ? syncingNotice() : null,
     el("div", { class: "bench" }, el("div", {}, formEl, ...photo), results)));
 }
+
+const emptySlot = (s) => s.none && s.slot.garment
+  ? `No ${s.slot.garment} is on sale in the shops and sizes picked, so this is left empty rather than filled with something else.`
+  : "Nothing fits the budget and sizes. Try one of the others.";
 
 function renderOutfit(r, box) {
   const looks = r.looks?.length ? r.looks : [{ picks: r.slots.map((s) => s.pick) }];
@@ -653,7 +665,7 @@ function renderOutfit(r, box) {
       const pick = picks[i];
       const options = [pick, s.pick, ...s.alternates].filter(Boolean).filter((d, j, a) => a.findIndex((x) => x.id === d.id) === j);
       body.replaceChildren(
-        pick ? dealCard(pick) : el("div", { class: "error-card", text: "Nothing fits the budget and sizes. Try one of the others." }),
+        pick ? dealCard(pick) : el("div", { class: "error-card", text: emptySlot(s) }),
         options.length > 1 ? el("div", {},
           el("div", { class: "alts-label", text: "Tap to swap" }),
           el("div", { class: "alts" }, options.map((d) => dealCard(d, {
@@ -662,7 +674,7 @@ function renderOutfit(r, box) {
           })))) : null);
     };
     draws.push(draw);
-    const words = [...s.slot.colours, ...s.slot.keywords].slice(0, 4).join(", ");
+    const words = s.slot.garment ? [s.slot.colours[0], s.slot.garment].filter(Boolean).join(" ") : [...s.slot.colours, ...s.slot.keywords].slice(0, 4).join(", ");
     return el("section", { class: "slot" },
       el("div", { class: "slot-head" }, el("h3", { text: s.slot.category }), el("span", { text: words })), body);
   });
@@ -675,10 +687,13 @@ function renderOutfit(r, box) {
   const extraBox = el("div");
   box.replaceChildren(...[
     el("div", { class: "section-title", text: looks.length > 1 ? `${looks.length} outfits` : "Your outfit" }),
-    switcher, summary, ...slots,
+    switcher, summary,
+    r.plan.theme && themeNote(status.themes[r.plan.theme]),
+    ...slots,
+    r.plan.theme && el("p", {}, el("a", { class: "btn", href: `#/deals?theme=${r.plan.theme}` }, `See All ${status.themes[r.plan.theme].name} Deals`)),
     status.extra && el("div", { class: "group", style: "margin-top:28px" },
       el("button", { class: "row row-btn", onclick: () => runExtra(`${r.plan.look} ${r.slots.map((s) => s.slot.category).slice(0, 2).join(" ")}`, extraBox) },
-        el("span", { class: "grow", text: "Also check Country Road" }), icon("chevron", "chev"))),
+        el("span", { class: "grow", text: "Also check Country Road and lululemon" }), icon("chevron", "chev"))),
     extraBox,
   ].filter(Boolean));
 }

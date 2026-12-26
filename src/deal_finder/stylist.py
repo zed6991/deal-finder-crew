@@ -21,10 +21,13 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, Field
+from pydantic.json_schema import SkipJsonSchema
 
+from deal_finder import garments, themes
+from deal_finder.brands import key_of
 from deal_finder.db import DB
 from deal_finder.deals import Filters, search
-from deal_finder.normalize import _RULES_RE, CATEGORIES
+from deal_finder.normalize import _RULES_RE, _SLEEVE, CATEGORIES, category_of
 from deal_finder.style import AESTHETICS, OCCASIONS, formality_range
 
 log = logging.getLogger(__name__)
@@ -54,6 +57,8 @@ else:
     Occasion = Literal[tuple(OCCASIONS)]
 LOOKS = 3
 REUSED = 25  # points against repeating a piece from an earlier look
+SAME_BRAND = 8  # points against a brand already in a themed outfit, so one label does not fill it
+EVERYTHING = 100_000  # a named garment may be a poor deal, so look past the best few
 LOOK_FIRST = 40  # extra points, in For You, for a piece labelled with the chosen look
 
 
@@ -63,6 +68,11 @@ class Slot(BaseModel):
         default_factory=list, description="Words to look for in product names, e.g. 'linen', 'loafer'"
     )
     colours: list[str] = Field(default_factory=list)
+    garment: str = Field(
+        default="",
+        description="The exact kind of garment, only when one is named or seen, e.g. 'puffer vest' or 'chelsea boots'. "
+        "Only that kind will be shown.",
+    )
 
 
 class Plan(BaseModel):
@@ -71,6 +81,12 @@ class Plan(BaseModel):
     fabric: Literal["any", "natural", "stretch"] = "any"
     aesthetic: Aesthetic | None = Field(None, description="The overall look, if the brief suggests one")
     occasion: Occasion | None = Field(None, description="What it is for, if the brief says")
+    brands: list[str] = Field(
+        default_factory=list, description="Up to 10 real brands that people who dress this way are known to wear"
+    )
+    # Set by us, so the model is not asked for them.
+    theme: SkipJsonSchema[str | None] = None
+    understood: SkipJsonSchema[bool] = True  # False when nothing in the brief was recognised
     source: Literal["preset", "keywords", "ai"] = "preset"
 
 
@@ -252,49 +268,110 @@ def aesthetic_in(text: str) -> str | None:
     return next((k for k, rx in AESTHETIC_WORDS.items() if re.search(rx, text, re.I)), None)
 
 
+def theme_slots(theme: str) -> list[Slot]:
+    t = themes.THEMES[theme]
+    return [Slot(category=cat, keywords=words, colours=list(t.colours)) for cat, *words in t.pieces]  # type: ignore[arg-type]
+
+
+def _split_pick(picked: str | None, named: str | None) -> tuple[str | None, str | None]:
+    """The look and the theme meant by what was picked and what the brief names. Old money is both."""
+    theme = picked if picked in themes.THEMES else named
+    aesthetic = picked if picked in AESTHETICS else None
+    return aesthetic or (theme if theme in AESTHETICS else None), theme
+
+
+# Words that describe the garment after them, though alone each names one too.
+_DESCRIBES = re.compile(r"knit\w*|merino|cashmere|hooded|fleece|denim|quilted", re.I)
+_FILLER = re.compile(r"^(?:an?|the|i|need|want|some|my|for|of|in|or|and|with|pair|good|nice|new|like|wear|dress)$")
+
+_WORD_START = re.compile(r"[a-z]*$")
+_PLURAL = re.compile(r"(?<!s)s$")
+
+
+def _garment_spans(text: str) -> list[tuple[int, int]]:
+    """Where each garment is named. "puffer vest" meets several rules but is one garment."""
+    text = _SLEEVE.sub(lambda m: " " * len(m.group()), text)  # "short sleeve" is not a pair of shorts
+    found = sorted(
+        (m.start() - len(_WORD_START.findall(text[: m.start()])[0]), m.end(), cat)  # from "over" in "overshirt"
+        for cat, rx in _RULES_RE
+        for m in rx.finditer(text)
+        if m.group().strip()
+    )
+    spans: list[tuple[int, int, str]] = []
+    for start, end, cat in found:
+        if spans:
+            first, last, before = spans[-1]
+            joined = not text[last:start].strip(" -") and (cat == before or _DESCRIBES.fullmatch(text[first:last]))
+            if start < last or joined:
+                spans[-1] = (first, max(last, end), cat)
+                continue
+        spans.append((start, end, cat))
+    return [(start, end) for start, end, _ in spans]
+
+
+def _named_garments(text: str) -> list[Slot]:
+    """Named garments, each with the colour and other words written just before it:
+    "a navy blazer, white linen shirt and brown loafers"."""
+    slots, done = [], 0
+    for start, end in _garment_spans(text):
+        name = text[start:end].strip()
+        category: Any = category_of(name)
+        before = re.split(r"[,;.+&]|\band\b|\bwith\b", text[done:start])[-1].split()[-3:]
+        done = end + len(text[end:]) - len(text[end:].lstrip("abcdefghijklmnopqrstuvwxyz"))
+        words = [w for w in before if w not in COLOURS and not _FILLER.match(w)]
+        slot = Slot(
+            category=category,
+            keywords=[*(_PLURAL.sub("", w) for w in name.split()), *words],
+            colours=[w for w in before if w in COLOURS],
+            garment=" ".join([*words, name]),
+        )
+        if category and slot not in slots:
+            slots.append(slot)
+    return slots[:7]
+
+
 def plan_free(brief: str, aesthetic: str | None = None, occasion: str | None = None) -> Plan:
-    """No-cost reading: named garments win, else a matching preset or look."""
-    text = brief.lower()
+    """No-cost reading: named garments win, else a matching preset, theme or look.
+    `aesthetic` is the look picked, or a theme."""
+    named, text = themes.read(brief.lower())
+    aesthetic, theme = _split_pick(aesthetic, named)
     aesthetic = aesthetic or aesthetic_in(text)
     colours = [c for c in COLOURS if re.search(rf"\b{c}\b", text)]
     fabric = "natural" if re.search(r"natural|no synthetic|no polyester", text) else "any"
 
-    # Named garments, each with the colour written just before it:
-    # "a navy blazer, white shirt and brown loafers".
-    found = []
-    cat: Any  # the rules only name real categories
-    for cat, rx in _RULES_RE:
-        for m in rx.finditer(text):
-            before = text[max(0, m.start() - 24) : m.start()].split()[-2:]
-            own = [c for c in COLOURS if c in before]
-            found.append((m.start(), Slot(category=cat, keywords=[m.group(0).strip()], colours=own)))
-    slots, seen = [], set()
-    for _, slot in sorted(found, key=lambda x: x[0]):
-        key = (slot.category, slot.keywords[0])
-        if key not in seen:
-            seen.add(key)
-            slots.append(slot)
+    slots = _named_garments(text)
     if slots:
         return Plan(
-            look="Your list", slots=slots[:7], fabric=fabric, aesthetic=aesthetic, occasion=occasion, source="keywords"
+            look="Your list",
+            slots=slots,
+            fabric=fabric,
+            aesthetic=aesthetic,
+            occasion=occasion,
+            theme=theme,
+            source="keywords",
         )
 
     preset = OCCASION_PRESET.get(occasion or "") or next((p for p in PRESETS if re.search(p[0], text)), None)
     if preset:
         name, pieces = preset[1], preset[2]
         occasion = occasion or PRESET_OCCASION.get(name)
+    elif theme:
+        name, pieces = themes.THEMES[theme].name, theme_slots(theme)
     elif aesthetic:
         name, pieces = AESTHETICS[aesthetic], AESTHETIC_PIECES[aesthetic]
     else:
         name, pieces = DEFAULT[1], DEFAULT[2]
-    if aesthetic and AESTHETICS[aesthetic] != name:
-        name = f"{AESTHETICS[aesthetic]} · {name}"
+    who = themes.THEMES[theme].name if theme else AESTHETICS.get(aesthetic or "", name)
+    if who != name:
+        name = f"{who} · {name}"
     return Plan(
         look=name,
-        slots=[s.model_copy(update={"colours": colours}) for s in pieces],
+        slots=[s.model_copy(update={"colours": colours or s.colours}) for s in pieces],
         fabric=fabric,
         aesthetic=aesthetic,
         occasion=occasion,
+        theme=theme,
+        understood=bool(preset or theme or aesthetic or colours or not brief.strip()),
         source="preset",
     )
 
@@ -327,7 +404,9 @@ keywords likely to appear in product names (fabrics, cuts, styles), and any
 colours that suit the brief. Set fabric to "natural" only if the shopper asks
 for natural fibres, "stretch" if they allow a little stretch, else "any".
 Set aesthetic (one of: {", ".join(AESTHETICS)}) and occasion (one of:
-{", ".join(OCCASIONS)}) when the brief suggests them."""
+{", ".join(OCCASIONS)}) when the brief suggests them. If the brief names a kind of
+person or scene ("Melbourne barista"), list the brands they are known to wear in
+brands, best known first; otherwise leave brands empty."""
 
 
 Content = str | list[dict[str, Any]]  # a brief, or a photo with a note
@@ -377,7 +456,7 @@ def ask(content: Content, system: str = SYSTEM) -> Plan | None:
 
 def plan_ai(brief: str, db: DB | None = None) -> Plan:
     """One Claude call, cached per brief. Falls back to the free reading."""
-    key = "plan:" + hashlib.sha256(f"{ai_model()}|{brief.strip().lower()}".encode()).hexdigest()[:24]
+    key = "plan2:" + hashlib.sha256(f"{ai_model()}|{brief.strip().lower()}".encode()).hexdigest()[:24]
     if db and (hit := db.get(key)):
         return Plan.model_validate(hit)
 
@@ -397,14 +476,16 @@ def plan_for(
     aesthetic: str | None = None,
     occasion: str | None = None,
 ) -> Plan:
-    """Read the brief. A look or occasion picked directly beats what the brief implies."""
+    """Read the brief. A look, theme or occasion picked directly beats what the brief implies."""
     if brief.strip() and use_ai and ai_available():
         try:
             plan = plan_ai(brief, db)
+            look, theme = _split_pick(aesthetic, themes.read(brief)[0])
             return plan.model_copy(
                 update={
-                    "aesthetic": aesthetic or plan.aesthetic or aesthetic_in(brief),
+                    "aesthetic": look or plan.aesthetic or aesthetic_in(brief),
                     "occasion": occasion or plan.occasion,
+                    "theme": theme,
                 }
             )
         except Exception:  # network, quota, bad key: the free reading still works
@@ -423,10 +504,14 @@ def _has(item: dict, words: list[str]) -> bool:
 
 def style_bonus(d: dict, plan: Plan) -> float:
     """How well a piece suits the plan's look and occasion, in deal-score points."""
-    if not (plan.aesthetic or plan.occasion):
-        return 0
-    st = d["style"]
     pts = 0.0
+    if plan.theme:
+        pts += themes.points(plan.theme, d)
+    elif plan.brands and key_of(d["brand"]) in {key_of(b) for b in plan.brands}:
+        pts += themes.CORE
+    if not (plan.aesthetic or plan.occasion):
+        return pts
+    st = d["style"]
     if plan.aesthetic:
         pts += 25 if plan.aesthetic in st["aesthetics"] else -10
     if plan.occasion:
@@ -436,14 +521,48 @@ def style_bonus(d: dict, plan: Plan) -> float:
     return pts
 
 
+def theme_note(d: dict, plan: Plan) -> str:
+    """Why a piece suits the theme, or the brands a model named for one."""
+    if plan.theme:
+        return themes.why(plan.theme, d)
+    return f"{d['brand']} suits this look" if key_of(d["brand"]) in {key_of(b) for b in plan.brands} else ""
+
+
+def _rank_kind(slot: Slot, items: list[dict], plan: Plan | None) -> list[dict]:
+    kind, _ = garments.wanted(slot.category, slot.garment)
+    items = [d for d in items if kind.accepts(garments.kind_of(d["category"], d["title"]))]
+    for d in items:
+        d["colour_points"] = garments.colour_points(slot.colours, d)
+        words = 12 * sum(_has(d, [w]) for w in slot.keywords)
+        # Asked for a wool jacket, a rain shell is a jacket but not the one meant.
+        extra = 25 * bool(garments.kind_of(d["category"], d["title"]).makes - kind.makes)
+        d["fit"] = round(
+            d["score"] + min(words, 36) - extra + d["colour_points"] + (style_bonus(d, plan) if plan else 0), 1
+        )
+    return sorted(items, key=lambda d: -d["fit"])
+
+
+def _note(d: dict, slot: Slot, plan: Plan) -> str:
+    """The one reason on a card: first a warning about the colour, then why it suits."""
+    points = d.get("colour_points", 0)
+    if points == garments.OTHER:
+        return f"Right style, but not {slot.colours[0]}"
+    if points == garments.UNLISTED:
+        return "Colour not listed, so check the photo"
+    return theme_note(d, plan)
+
+
 def rank_for(slot: Slot, items: list[dict], strict: bool, plan: Plan | None = None) -> list[dict]:
     """Best matches first.
 
-    For a list the shopper wrote ("navy blazer"), the named garment and colour
+    A named garment is a rule: only that kind is returned, even if that is
+    nothing. Its colour is a preference, closest first. For any other list the shopper wrote ("navy blazer"), the named garment and colour
     are requirements whenever anything meets them. For a preset look they only
     lift matching pieces up the ranking. The plan's look and occasion lift
     pieces labelled for them.
     """
+    if strict and slot.garment:
+        return _rank_kind(slot, items, plan)
     if strict:
         for words in (slot.colours, slot.keywords):
             if words and any(_has(d, words) for d in items):
@@ -512,7 +631,7 @@ def build_outfit(  # noqa: C901, PLR0913, PLR0917
     pools = []
     for slot in plan.slots:
         f = Filters(
-            categories=[slot.category],
+            categories=garments.wanted(slot.category, slot.garment)[1] if slot.garment else [slot.category],
             stores=base.stores,
             fabric=plan.fabric if plan.fabric != "any" else base.fabric,
             premium_only=base.premium_only,
@@ -520,7 +639,7 @@ def build_outfit(  # noqa: C901, PLR0913, PLR0917
             include_storewide=base.include_storewide,
             min_discount=base.min_discount,
             my_sizes=base.my_sizes,
-            limit=400,
+            limit=EVERYTHING if slot.garment else 400,
         )
         items = search(db, f, sizes)["items"]
         if allowed:
@@ -531,6 +650,8 @@ def build_outfit(  # noqa: C901, PLR0913, PLR0917
             for d in ranked:
                 d["fit"] += LOOK_FIRST if plan.aesthetic in d["style"]["aesthetics"] else 0
             ranked.sort(key=lambda d: -d["fit"])
+        for d in ranked:
+            d["theme_note"] = _note(d, slot, plan)
         pools.append(ranked[:60])
 
     looks: list[dict] = []
@@ -550,7 +671,12 @@ def build_outfit(  # noqa: C901, PLR0913, PLR0917
             # Pieces from earlier looks may return, but only when nothing new fits nearly as well.
             pick = max(
                 within,
-                key=lambda d: d["fit"] - clash(d, chosen) - (REUSED if family(d) in earlier else 0),
+                key=lambda d: (
+                    d["fit"]
+                    - clash(d, chosen)
+                    - (REUSED if family(d) in earlier else 0)
+                    - (SAME_BRAND * sum(key_of(c["brand"]) == key_of(d["brand"]) for c in chosen) if plan.theme else 0)
+                ),
                 default=None,
             )
             if pick:
@@ -575,7 +701,7 @@ def build_outfit(  # noqa: C901, PLR0913, PLR0917
             if d["id"] not in seen and len(alternates) < 8:
                 seen.add(d["id"])
                 alternates.append(d)
-        slots.append({"slot": slot.model_dump(), "pick": pick, "alternates": alternates})
+        slots.append({"slot": slot.model_dump(), "pick": pick, "alternates": alternates, "none": not pool})
 
     top = looks[0] if looks else _summary(first, budget)
     return {

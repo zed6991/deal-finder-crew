@@ -76,7 +76,26 @@ how formal it is (1 to 5) and whether it's patterned:
   (`DEAL_FINDER_LABEL_CAP`). Labels are stored with the product, so a refresh
   only pays for new items. Unlabelled items keep their rule labels.
 
-Use them in two places:
+**Themes** go further: say who you want to dress like, and the app knows the
+brands as well as the pieces.
+
+| Theme | Known for |
+|---|---|
+| Tech | Arc'teryx, Patagonia, lululemon, The North Face |
+| Finance | Patagonia vests, Charles Tyrwhitt, BOSS, R.M. Williams |
+| Old money | Polo Ralph Lauren, Barbour, Brooks Brothers |
+| Uni student | adidas, New Balance, Nike, Converse, Carhartt WIP, Levi's |
+| Creative | COS, Carhartt WIP |
+| Outdoors | Arc'teryx, Salomon, The North Face, HOKA, Nike ACG |
+
+A theme's core brands add 45 points when pieces are ranked and its related
+brands 25; the deal score shown does not change. Pick one in Deals (**Dress
+like**), Outfit or For You, or type it: "software engineer", "finance bro". The
+brands come from style guides and our own judgement; `docs/PLAN_THEMES.md` says
+which, and `themes.py` holds the lists. With a key, **Read my brief with AI**
+can name the brands for any other theme ("Melbourne barista").
+
+Use looks and occasions in two places:
 
 * **Deals → Look and occasion**: show only one look or occasion, e.g. old money
   pieces fit for the office.
@@ -97,7 +116,7 @@ uv run deal_finder
 ```
 
 Open <http://127.0.0.1:8000> and tap **Refresh Deals** to download every
-catalogue, which takes about three minutes (David Jones is the slowest; most shops take seconds). Shops only update when you tap it
+catalogue, which takes a few minutes (David Jones is the slowest; most shops take seconds). Shops only update when you tap it
 on any page; nothing refreshes on a schedule.
 
 Keys are optional. Copy `.env.example` to `.env` to add them:
@@ -112,7 +131,7 @@ Keys are optional. Copy `.env.example` to `.env` to add them:
 * `OPENROUTER_API_KEY` also turns on model style labels (see
   [Find your style](#find-your-style)). `DEAL_FINDER_LABEL_MODEL` picks the
   model (default `anthropic/claude-haiku-5.5`).
-* `SERPER_API_KEY` turns on searching Country Road.
+* `SERPER_API_KEY` turns on searching Country Road and lululemon.
 
 ## Host it on Vercel
 
@@ -174,7 +193,8 @@ To try hosted mode locally: `VERCEL=1 APP_PASSWORD=… DATABASE_URL=postgresql:/
   set a budget. You get up to three outfits that go together, mixing shops,
   within budget and in your sizes, with alternatives to tap and swap.
   **Match a photo** (paid, about 2 US cents) has Claude read the pieces in an
-  outfit photo, then fills them from today's deals for free. A photo is only
+  outfit photo you choose, paste or drop, then fills them from today's deals
+  for free: always the same kind of garment, in the closest colour. A photo is only
   paid for once, ten a day at most (`DEAL_FINDER_PHOTO_CAP`), and is never stored.
 * **Wardrobe**: a few pieces that all go together, chosen to make the most
   outfits for your budget. Add what you already own ("navy chinos"), or tap
@@ -204,6 +224,7 @@ uv run deal_finder deals linen --category Shirts --min-discount 40
 uv run deal_finder deals --premium --max-price 300
 uv run deal_finder outfit "smart casual dinner, navy and stone" 600
 uv run deal_finder outfit "something for a garden party" 500 --ai
+uv run deal_finder outfit "dress like a tech person" 800
 uv run deal_finder outfit "" 500 --style old_money --occasion date_night   # three looks
 uv run deal_finder label                         # label new items with a model now (needs OPENROUTER_API_KEY)
 ```
@@ -221,8 +242,10 @@ src/deal_finder/
 ├── details.py     one product's own page: live price and stock, colour, fabric
 ├── deals.py       deal score, search and filters, shop mixing
 ├── analytics.py   market-wide numbers for the Insights page
+├── themes.py      who you want to dress like: each theme's brands and pieces
 ├── style.py       style labels: looks, occasions, formality (free rules; optional model)
 ├── stylist.py     brief → shopping list (presets, keywords, or Claude) → up to three outfits
+├── garments.py    what kind of garment a name means, and which colours are close
 ├── photo.py       optional paid reading of an outfit photo
 ├── wardrobe.py    fewest pieces, most outfits, counting what you own
 ├── foryou.py      your style profile → a feed of complete looks; "not for me" and saved looks

@@ -23,7 +23,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 
-from deal_finder import brands
+from deal_finder import brands, themes
 from deal_finder.db import DB, parse_time
 from deal_finder.stores import BY_KEY
 from deal_finder.style import fits, style_of
@@ -42,14 +42,14 @@ GROUP_OF = {c: g for g, cats in SIZE_GROUPS.items() for c in cats}
 
 # Shops name colours freely, so filters use these families.
 COLOUR_WORDS = {
-    "black": "black|jet|onyx",
-    "grey": "gr[ae]y|charcoal|silver|slate|ash|graphite",
-    "white": "white|ivory|cream|ecru|bone|chalk|natural",
-    "beige": "beige|stone|sand|tan|camel|khaki|taupe|oatmeal|biscuit",
-    "brown": "brown|cognac|chocolate|mocha|tobacco|walnut|coffee",
-    "navy": "navy|ink|midnight",
-    "blue": "blue|sky|indigo|denim|cobalt|teal|aqua",
-    "green": "green|olive|sage|forest|moss|emerald",
+    "black": "black|blk|jet|onyx|obsidian|caviar",
+    "grey": "gr[ae]y|charcoal|silver|slate|ash|graphite|gry|gunmetal|steel",
+    "white": "white|wht|ivory|cream|ecru|bone|chalk|natural",
+    "beige": "beige|stone|sand|tan|camel|khaki|taupe|oatmeal|biscuit|wheat",
+    "brown": "brown|cognac|chocolate|mocha|tobacco|walnut|coffee|brn|cocoa|umber|bark",
+    "navy": "navy|nvy|ink|midnight",
+    "blue": "blue|blu|sky|indigo|denim|cobalt|teal|aqua",
+    "green": "green|grn|olive|sage|forest|moss|emerald",
     "red": "red|burgundy|wine|maroon|rust|bordeaux",
     "pink": "pink|rose|blush|coral",
     "purple": "purple|lilac|lavender|plum|mauve",
@@ -76,6 +76,7 @@ class Filters:
     in_stock: bool = True
     style: str = ""  # a look from style.AESTHETICS, e.g. old_money
     occasion: str = ""  # an occasion from style.OCCASIONS, e.g. office
+    themes: list[str] = field(default_factory=list)  # from themes.THEMES, e.g. tech
     sort: str = "score"  # score | discount | price | price_desc | newest
     group_colours: bool = False  # show one card per item, listing its other colours
     limit: int = 60
@@ -217,12 +218,19 @@ def _good_enough(d: dict, f: Filters, sizes: dict[str, str]) -> bool:
 
 
 SORTS: dict[str, Callable[[dict], tuple]] = {
-    "score": lambda d: (-d["score"], -d["saving"]),
+    "score": lambda d: (-d["rank"], -d["saving"]),
     "discount": lambda d: (-max(d["discount_pct"], d["drop_pct"]), -d["score"]),
     "price": lambda d: (d["price"], -d["score"]),
     "price_desc": lambda d: (-d["price"], -d["score"]),
     "newest": lambda d: (d["first_seen"] or "", d["score"]),
 }
+
+
+def _for_themes(d: dict, wanted: set[str]) -> None:
+    """Rank a piece by its deal score and its brand's place in the best-fitting theme picked."""
+    d["rank"], best = max((d["score"] + themes.points(t, d), t) for t in wanted) if wanted else (d["score"], "")
+    if best:
+        d["theme_note"] = themes.why(best, d)
 
 
 def _count(counts: dict[str, dict[str, set]], d: dict, values: dict[str, set[str]]) -> None:
@@ -236,7 +244,7 @@ def search(db: DB, f: Filters, sizes: dict[str, str] | None = None) -> dict:
     """Filter and score the cached catalogue, then sort and page.
 
     With `group_colours`, as the page asks, `counts` says how many items each
-    category, shop, brand and colour would show with the other filters as they are.
+    category, shop, brand, colour and theme would show with the other filters as they are.
     """
     ranks = brands.tiers(db)
     in_tier = brands.chosen(ranks, [], f.min_tier)
@@ -245,6 +253,7 @@ def search(db: DB, f: Filters, sizes: dict[str, str] | None = None) -> dict:
         "store": {s for s in f.stores if s in BY_KEY},
         "brand": set(f.brands),
         "colour": set(f.colours),
+        "theme": {t for t in f.themes if t in themes.THEMES},
     }
     keep = _matcher(f)
     shares = sale_shares(db)
@@ -255,7 +264,13 @@ def search(db: DB, f: Filters, sizes: dict[str, str] | None = None) -> dict:
         brand = brands.key_of(row["brand"])
         if (in_tier is not None and brand not in in_tier) or not keep(row):
             continue
-        has = {"category": {row["category"]}, "store": {row["store"]}, "brand": {brand}, "colour": colours_of(row)}
+        has = {
+            "category": {row["category"]},
+            "store": {row["store"]},
+            "brand": {brand},
+            "colour": colours_of(row),
+            "theme": themes.of(row),
+        }
         missed = [name for name, want in picked.items() if want and not want & has[name]]
         if len(missed) > 1:
             continue
@@ -265,6 +280,7 @@ def search(db: DB, f: Filters, sizes: dict[str, str] | None = None) -> dict:
         if f.group_colours:
             _count(counts, d, {name: has[name] for name in missed or picked})
         if not missed:
+            _for_themes(d, picked["theme"] & has["theme"])
             items.append(d)
 
     items.sort(key=SORTS.get(f.sort, SORTS["score"]), reverse=f.sort == "newest")
@@ -320,7 +336,7 @@ def mix_stores(items: list[dict], penalty: float = 4.0) -> list[dict]:
     while len(out) < len(items):
         best = max(
             (k for k in queues if heads[k] < len(queues[k])),
-            key=lambda k: queues[k][heads[k]]["score"] - penalty * shown[k],
+            key=lambda k: queues[k][heads[k]].get("rank", queues[k][heads[k]]["score"]) - penalty * shown[k],
         )
         out.append(queues[best][heads[best]])
         heads[best] += 1

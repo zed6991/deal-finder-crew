@@ -27,6 +27,12 @@ CATEGORIES = [
     "Accessories",
 ]
 
+# Words that make a vest something to wear over a shirt outdoors, not under a suit jacket.
+_WARM = (
+    r"puffer|\bdown|therma|better sweater|quilt|fleece|sherpa|pile|insulated|padded|nuptse|thermoball|aconcagua|liner|"
+    r"\bpuff\b|primaloft|filled|denali|retro|\bgust\b|\btech\b|technical|utility|\bzip\b|reversible|suede"
+)
+
 # First match wins, so the order settles clashes: "t-shirt" before "shirt",
 # "suit pant" before "suit", "swim short" before "short", "oxford shirt"
 # stays a shirt because shoes need a shoe word.
@@ -38,6 +44,9 @@ _RULES: list[tuple[str, str]] = [
     ("Jeans", r"\bjeans?\b|denim pant"),
     ("Shorts", r"\bshorts?\b"),
     ("Suits", r"\bsuits?\b(?! jacket)|tuxedo|dinner suit"),
+    ("Swim", r"rash vest"),
+    ("Knitwear", r"\bknit\w*\b.*\bvest\b|\bvest knit|\bv[- ]?neck\b.*\bvest\b"),
+    ("Outerwear", rf"(?:{_WARM}).*\bvest\b|\bvest\b.*(?:{_WARM})"),  # a suit's vest stays tailoring
     ("Tailoring", r"blazer|sport ?coat|sports? jacket|suit jacket|waistcoat|\bvest\b"),
     ("Shoes", r"shoe|boot|loafer|sneaker|trainer|derby|brogue|chukka|\bmonk\b|slipper|sandal|espadrille"),
     ("Shirts", r"(?<!sweat)shirt"),
@@ -58,15 +67,28 @@ _SKIP = re.compile(
     r"fragrance|candle|\bhome\b|kids|junior|optical|sunglass|\bsun\b|eyewear|"
     r"dress(?:es)?\b(?! (?:shirt|shoe|boot|pant|trouser))|\bskirt|\bbra\b|bikini|"
     r"alteration|voucher|sample|\bdonation|shipping protection|insurance|"
+    r"flask|bottle|backpack|daypack|hiking bag|packs? ?& ?bags|vest packs?|running vest|sleeping|duffel|cooler|"
+    r"towel|dry ?bag|raincover|high visibility|ballet|jibbit|"
+    r"wetsuit|(?:snowboard|alpine|ski) boot|\bbibs?\b(?! overall)|"
     r"\bbrush\b|shoe care|\bpolish\b|shoe tree|\blaces\b|insole|protector|\bcleaner\b|shoe horn",
     re.I,
 )
 # Shop words that mean something narrower than the general rules assume.
 TYPE_OVERRIDES = {
     ("mjbale", "jackets"): "Tailoring",  # suit separates and sport coats
+    ("salomon", "insulated hooded jacket"): "Outerwear",
+}
+# Shop words that cover several kinds of garment, so the name decides.
+VAGUE_TYPES = {
+    ("kathmandu", "travel knits"),
+    ("kathmandu", "merino lightweight"),
+    ("kathmandu", "merino midweight"),
+    ("kathmandu", "merino thermals"),
+    ("universalstore", "shirts & polos"),
 }
 
 _MENS = re.compile(r"\b(men|mens|men's|male|him|gentlemen)\b", re.I)
+_UNISEX = re.compile(r"\bunisex\b", re.I)
 _WOMENS = re.compile(r"\b(women|womens|women's|ladies|female|her|womenswear)\b", re.I)
 
 NATURAL = (
@@ -188,7 +210,15 @@ def is_mens(store: Store, blob: str) -> bool:
     blob = re.sub(r"[_:>\-/|]", " ", blob)
     if store.gender == "mens":
         return not (_WOMENS.search(blob) and not _MENS.search(blob))
-    return bool(_MENS.search(blob)) and not _WOMENS.search(blob)
+    return bool(_MENS.search(blob)) and bool(_UNISEX.search(blob) or not _WOMENS.search(blob))
+
+
+def _shopify_category(store: Store, ptype: str, title: str, tags: str) -> str | None:
+    kind = (store.key, ptype.lower())
+    named = [title, ptype] if kind in VAGUE_TYPES else [ptype, title]
+    category = TYPE_OVERRIDES.get(kind) or category_of(*named, tags)
+    # A type of just "Vest" cannot tell a puffer from a waistcoat, but the name can.
+    return category_of(title) if category == "Tailoring" and re.search(r"\bvest\b", title, re.I) else category
 
 
 def _strip_html(text: str | None) -> str:
@@ -255,9 +285,9 @@ def from_shopify(store: Store, raw: dict) -> Product | None:  # noqa: C901
 
     if not title or _SKIP.search(f"{ptype} {title}"):
         return None
-    if not is_mens(store, blob):
+    if not is_mens(store, blob) or title.startswith("W' "):  # Carhartt WIP's mark for women's
         return None
-    category = TYPE_OVERRIDES.get((store.key, ptype.lower())) or category_of(ptype, title, " ".join(tags))
+    category = _shopify_category(store, ptype, title, " ".join(tags))
     if not category:
         return None
 
@@ -302,8 +332,10 @@ def from_shopify(store: Store, raw: dict) -> Product | None:  # noqa: C901
 
     brand = vendor.strip()
     squash = lambda t: re.sub(r"[^a-z0-9]", "", t.lower())  # noqa: E731
-    if squash(brand).startswith(squash(store.name)) or re.search(
-        r"^(mens|womens|unisex)$|pty ltd|shop|venroy -|academy (women|kids)", brand, re.I
+    if (
+        store.own_label
+        or squash(brand).startswith(squash(store.name))
+        or re.search(r"^(mens|womens|unisex)$|pty ltd|shop|venroy -|academy (women|kids)", brand, re.I)
     ):
         brand = store.name
 

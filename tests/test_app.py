@@ -133,6 +133,14 @@ def test_paid_search_filters_caches_and_caps(db, monkeypatch):
     assert calls == ["mens navy blazer"]
 
 
+def test_paid_search_covers_lululemon(db, monkeypatch):
+    monkeypatch.setenv("SERPER_API_KEY", "test")
+    shopping = [{"source": "lululemon AU", "title": "Men's ABC Pant", "price": "$179", "link": "https://x.test/abc"}]
+    resp = type("R", (), {"raise_for_status": lambda self: None, "json": lambda self: {"shopping": shopping}})()
+    items = extra.search(db, "abc pant", post=lambda *a, **k: resp)["items"]
+    assert [(i["store"], i["price"]) for i in items] == [("lululemon", 179.0)]
+
+
 def test_analytics(client):
     r = client.get("/api/analytics").json()
     assert r["totals"]["tracked"] == 3

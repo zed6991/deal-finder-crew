@@ -40,6 +40,7 @@ CATALOGUE = {
         ("Cuba Stone Chino Pant", "Pants", 45, 90, "98% cotton 2% elastane"),
         ("Marley Merino Knit Jumper", "Knitwear", 80, None, "100% merino wool"),
     ],
+    "arcteryx": [("Beta Shell Jacket Men's", "Shell Jackets-Men", 520, 660, "100% nylon")],
 }
 refreshed: set[str] = set()
 
