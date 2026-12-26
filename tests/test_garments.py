@@ -115,3 +115,23 @@ def test_unlisted_colours_rank_after_near_ones():
 )
 def test_each_named_garment_is_read_once_and_whole(brief, wanted):
     assert [(s.category, s.garment, s.colours) for s in plan_free(brief).slots] == wanted
+
+
+def test_a_garment_no_rule_knows_is_never_filled_with_another(db):
+    stock(db, ("Maverick Leather Belt", "Belts", "Brown"), ("Watchman Leather Wallet", "Wallets", "Brown"))
+    plan = Plan(look="x", source="ai", slots=[Slot(category="Accessories", garment="leather strap watch")])
+    titles, slot = offered(db, plan)
+    assert (titles, slot["none"], slot["held_back"]["count"]) == ([], True, 0)
+    assert garments.same_garment("Accessories", "watches", {"category": "Accessories", "title": "Field Watch"})
+
+
+def test_an_empty_slot_says_which_option_hid_everything(db):
+    stock(db, ("Baxter Leather Loafer", "Shoes", "Black"))
+    plan = Plan(look="x", source="ai", slots=[Slot(category="Shoes", garment="leather loafers")])
+
+    def held(**options):
+        return build_outfit(db, plan, 900, {"shoes": "99"}, Filters(**options))["slots"][0]["held_back"]
+
+    assert held() is None
+    assert held(fabric="natural", premium_only=True) == {"count": 1, "options": ["Fabric"]}
+    assert held(fabric="natural", my_sizes=True) == {"count": 1, "options": ["Fabric", "In my sizes"]}

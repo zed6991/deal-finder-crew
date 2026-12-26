@@ -49,7 +49,15 @@ def _decode(image: str) -> bytes:
 
 
 def read(db: DB, image: str) -> Plan:
-    """The pieces in a base64 JPEG. ValueError says what is wrong, in words for the person."""
+    """The pieces in a base64 JPEG. ValueError says what is wrong, in words for the person.
+
+    Fabric is never a rule here: a photo cannot ask for natural fibres, and few
+    shops list a shoe's fabric, so a model's guess would hide nearly all of them.
+    """
+    return _read(db, image).model_copy(update={"fabric": "any"})
+
+
+def _read(db: DB, image: str) -> Plan:
     data = _decode(image)
     key = "photo2:" + hashlib.sha256(stylist.ai_model().encode() + data).hexdigest()[:24]
     if hit := db.get(key):

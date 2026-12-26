@@ -628,9 +628,14 @@ function outfitView() {
     el("div", { class: "bench" }, el("div", {}, formEl, ...photo), results)));
 }
 
-const emptySlot = (s) => s.none && s.slot.garment
-  ? `No ${s.slot.garment} is on sale in the shops and sizes picked, so this is left empty rather than filled with something else.`
-  : "Nothing fits the budget and sizes. Try one of the others.";
+// Says what is really in the way: the options picked, or nothing like it in the shops.
+function emptySlot({ none, slot, held_back: held }) {
+  if (!none || !slot.garment) return "Nothing fits the budget and sizes. Try one of the others.";
+  if (!held?.count) return `No ${slot.garment} in these shops right now, so this is left empty rather than filled with something else.`;
+  const names = held.options.map((name) => `“${name}”`);
+  const several = held.options.length > 1;
+  return `Found ${held.count.toLocaleString()} for ${slot.garment}, but your options hide ${held.count === 1 ? "it" : "them all"}. Loosen ${names.join(several ? " or " : "")} to see more.`;
+}
 
 function renderOutfit(r, box) {
   const looks = r.looks?.length ? r.looks : [{ picks: r.slots.map((s) => s.pick) }];
@@ -657,14 +662,14 @@ function renderOutfit(r, box) {
     const draw = () => {
       const pick = picks[i];
       const options = [pick, s.pick, ...s.alternates].filter(Boolean).filter((d, j, a) => a.findIndex((x) => x.id === d.id) === j);
-      body.replaceChildren(
+      body.replaceChildren(...[
         pick ? dealCard(pick) : el("div", { class: "error-card", text: emptySlot(s) }),
         options.length > 1 ? el("div", {},
           el("div", { class: "alts-label", text: "Tap to swap" }),
           el("div", { class: "alts" }, options.map((d) => dealCard(d, {
             selected: pick && d.id === pick.id,
             onopen: () => { picks[i] = d; draw(); drawSummary(); },
-          })))) : null);
+          })))) : null].filter(Boolean));
     };
     draws.push(draw);
     const words = s.slot.garment ? [s.slot.colours[0], s.slot.garment].filter(Boolean).join(" ") : [...s.slot.colours, ...s.slot.keywords].slice(0, 4).join(", ");

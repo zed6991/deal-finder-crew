@@ -176,6 +176,21 @@ def wanted(category: str, garment: str) -> tuple[Kind, list[str]]:
     return kind, homes if kind.shape else [category]
 
 
+_ANY = {"shoe", "accessory", "accessories"}  # words that name the whole category
+
+
+def same_garment(category: str, garment: str, item: dict) -> bool:
+    """Whether a product is the kind of garment the phrase asks for."""
+    kind, _ = wanted(category, garment)
+    if not kind.accepts(kind_of(item["category"], item["title"])):
+        return False
+    if kind.shape or not (words := re.findall(r"[a-z]+", garment.lower())):
+        return True
+    # No rule knows this one ("leather strap watch"), so the name must say the same thing.
+    noun = re.sub(r"e?s$", "", words[-1])
+    return noun in _ANY or bool(re.search(rf"\b{noun}(?:e?s)?\b", item["title"], re.I))
+
+
 # ── Colour ────────────────────────────────────────────────────
 
 _FAMILIES = {name: _rx(rf"\b(?:{words})\b") for name, words in COLOUR_WORDS.items()}

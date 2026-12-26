@@ -15,7 +15,7 @@ Everything in `docs/SPEC.md` is built.
 ## Known gaps
 
 - David Jones is read in part: all its shoes and the best sellers of each clothing section, to stay inside Vercel's time limit.
-- Photo matching is tested with a fake client only; it has not yet read a real photo. The matching after it was tried on seven real photos, read by hand. The same goes for the paid reading of a theme we have not written.
+- Photo matching has read one real photo on the live site (26 December 2026), and gave sensible names to the jeans, shoes and watch. Its tests use a fake client. The matching was also tried on seven real photos, read by hand. The paid reading of a theme we have not written is untried.
 - Garments and colours are matched by the shop's words, not its photos, so a name that leaves out "denim" or gets its colour wrong can still mislead.
 - lululemon refuses catalogue reads, so themes that name it only find it through the paid search.
 - Themes read an item's brand and name, not its photo, so an odd piece can slip in.
