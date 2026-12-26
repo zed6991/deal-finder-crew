@@ -1,11 +1,12 @@
 // Deal Finder front end. No framework: a hash router, a tiny element
 // builder, and views rendered from the JSON API.
 
+import { brandsView } from "./brands.js";
 import { foryouView } from "./foryou.js";
 import { insightsView } from "./insights.js";
 import {
   $, el, icon, safeUrl, money, ago, sized, api, local, toast,
-  segmented, toggle, emptyState, openSheet, closeSheet,
+  segmented, toggle, emptyState, openSheet, closeSheet, sparkline, tierBadge,
 } from "./ui.js";
 
 const view = $("#view");
@@ -221,7 +222,7 @@ function dealCard(d, { onopen, selected = false, extra = null } = {}) {
     pct > 0 && el("span", { class: "pill sale", text: `−${pct}%` }),
     favButton(d)),
   el("div", { class: "card-body" },
-    el("div", { class: "brand-line" }, el("b", { text: d.brand }), d.brand !== d.store_name && el("span", { text: d.store_name })),
+    el("div", { class: "brand-line" }, tierBadge(d.brand_tier), el("b", { text: d.brand }), d.brand !== d.store_name && el("span", { text: d.store_name })),
     el("div", { class: "card-name", text: d.title }),
     colourLine(d),
     priceRow(d),
@@ -301,7 +302,7 @@ function skeletonGrid(n = 8) {
 
 const DEFAULT_FILTERS = {
   q: "", category: [], store: [], min_discount: 0, min_price: "", max_price: "", fabric: "any",
-  my_sizes: false, premium_only: false, include_storewide: true, style: "", occasion: "", sort: "score",
+  my_sizes: false, premium_only: false, include_storewide: true, style: "", occasion: "", min_tier: "", sort: "score",
 };
 let filters = { ...DEFAULT_FILTERS, ...local.get("df.filters", {}) };
 
@@ -316,6 +317,7 @@ function filterCount() {
   if (!filters.include_storewide) n++;
   if (filters.style) n++;
   if (filters.occasion) n++;
+  if (filters.min_tier) n++;
   return n;
 }
 
@@ -324,7 +326,8 @@ function queryString(f, offset = 0) {
   if (f.q) p.set("q", f.q);
   f.category.forEach((c) => p.append("category", c));
   f.store.forEach((s) => p.append("store", s));
-  for (const k of ["min_discount", "fabric", "style", "occasion", "sort"]) if (f[k] !== "" && f[k] != null) p.set(k, f[k]);
+  if (f.brand) p.set("brand", f.brand);
+  for (const k of ["min_discount", "fabric", "style", "occasion", "min_tier", "sort"]) if (f[k] !== "" && f[k] != null) p.set(k, f[k]);
   // An empty or zero price means no limit.
   for (const k of ["min_price", "max_price"]) if (Number(f[k]) > 0) p.set(k, Number(f[k]));
   for (const k of ["my_sizes", "premium_only", "include_storewide"]) p.set(k, f[k]);
@@ -341,6 +344,7 @@ const QUICK = [
   { label: "50%+ off", on: (f) => Number(f.min_discount) >= 50, set: (f, on) => { f.min_discount = on ? 50 : 0; } },
   { label: "Under $100", on: (f) => Number(f.max_price) === 100 && !Number(f.min_price), set: (f, on) => { f.max_price = on ? 100 : ""; f.min_price = ""; } },
   { label: "In my sizes", on: (f) => f.my_sizes, set: (f, on) => { f.my_sizes = on; }, needsSizes: true },
+  { label: "Top brands", on: (f) => f.min_tier === "A", set: (f, on) => { f.min_tier = on ? "A" : ""; } },
   { label: "Premium shops", on: (f) => f.premium_only, set: (f, on) => { f.premium_only = on; } },
   { label: "Natural fibres", on: (f) => f.fabric === "natural", set: (f, on) => { f.fabric = on ? "natural" : "any"; } },
 ];
@@ -356,6 +360,7 @@ function activePills(f) {
     disc && disc !== 50 && [`${disc}%+ off`, () => { f.min_discount = 0; }],
     (lo || hi) && !(hi === 100 && !lo) && [lo && hi ? `${money(lo)}–${money(hi)}` : lo ? `From ${money(lo)}` : `Up to ${money(hi)}`,
       () => { f.min_price = ""; f.max_price = ""; }],
+    f.min_tier && f.min_tier !== "A" && [f.min_tier === "S" ? "S brands" : `${f.min_tier} brands and up`, () => { f.min_tier = ""; }],
     f.fabric === "stretch" && ["Natural + stretch", () => { f.fabric = "any"; }],
     !f.include_storewide && ["No store-wide sales", () => { f.include_storewide = true; }],
     shopNames.length && [shopNames.length === 1 ? shopNames[0] : `${shopNames.length} shops`, () => { f.store = []; }],
@@ -365,11 +370,14 @@ function activePills(f) {
 async function dealsView(params) {
   const cat = params.get("category");
   filters.category = cat ? [cat] : [];
+  if (params.get("min_tier")) filters.min_tier = params.get("min_tier");
   saveFilters();
 
   // A shop link (from Insights) narrows this visit only; saved filters stay as they are.
   const shop = status.stores.find((s) => s.key === params.get("store"));
-  const title = shop?.name || cat || "Deals";
+  const brand = params.get("brand") && (await api("/brands")).brands.find((b) => b.key === params.get("brand"));
+  const only = brand ? { brand: brand.key } : shop ? { store: [shop.key] } : {};
+  const title = brand?.name || shop?.name || cat || "Deals";
   const grid = el("div", { class: "grid" });
   const meta = el("div", { class: "result-meta" });
   const more = el("div", { class: "load-more" });
@@ -421,13 +429,15 @@ async function dealsView(params) {
     const reset = n ? el("button", { type: "button", class: "chip plain", onclick: () => {
       Object.assign(filters, { ...DEFAULT_FILTERS, q: filters.q, sort: filters.sort, category: filters.category }); apply();
     } }, "Clear all") : null;
-    refine.replaceChildren(...[all, ...pills, ...quick, reset].filter(Boolean));
+    const tierList = el("a", { class: "chip", href: "#/brands" }, icon("check-seal"), "Tier list");
+    refine.replaceChildren(...[all, tierList, ...pills, ...quick, reset].filter(Boolean));
   }
 
   const subtitle = el("p", { class: "subtitle deals-sub" });
   function subtitleText() {
     const n = status.stores.filter((s) => s.kind !== "search" && s.products).length;
     const styled = [status.aesthetics[filters.style], status.occasions[filters.occasion] && `for ${status.occasions[filters.occasion].toLowerCase()}`].filter(Boolean).join(" ");
+    if (brand) return `${brand.name} on sale${brand.tier ? `, ${brand.tier} tier` : ""}, best value first.`;
     if (shop) return `Everything marked down at ${shop.name}, best value first.`;
     if (cat) return `Marked-down ${cat.toLowerCase()} from ${n} shops, best value first.`;
     return styled ? `${styled} markdowns from ${n} shops, ranked by real value.` : `The best markdowns from ${n} shops, ranked by real value.`;
@@ -450,7 +460,7 @@ async function dealsView(params) {
     }
     let r;
     try {
-      r = await api(`/deals?${queryString(shop ? { ...filters, store: [shop.key] } : filters, offset)}`);
+      r = await api(`/deals?${queryString({ ...filters, ...only }, offset)}`);
     } catch (err) {
       if (mine !== request) return;
       loading = false;
@@ -463,7 +473,7 @@ async function dealsView(params) {
     total = r.total;
     grid.removeAttribute("aria-busy");
     // The unfiltered front page leads with its single best deal.
-    const lead = !append && !cat && !shop && !filters.q && !filterCount() && filters.sort === "score" && r.items.length > 4;
+    const lead = !append && !cat && !shop && !brand && !filters.q && !filterCount() && filters.sort === "score" && r.items.length > 4;
     if (!append) hero.replaceChildren(lead ? featureCard(r.items[0]) : "");
     const cards = (lead ? r.items.slice(1) : r.items).map((d) => dealCard(d));
     if (append) grid.append(...cards); else grid.replaceChildren(...cards);
@@ -592,6 +602,10 @@ function openFilters(onapply) {
     el("div", { class: "group-label", text: "Fabric" }),
     el("div", { class: "group" }, el("div", { class: "row stack" },
       segmented("f-fab", [["any", "Any"], ["stretch", "Natural + stretch"], ["natural", "Natural only"]], draft.fabric, (v) => { draft.fabric = v; }, "wide"))),
+    el("div", { class: "group-label", text: "Brand tier" }),
+    el("div", { class: "group" }, el("div", { class: "row stack" },
+      segmented("f-tier", [["", "Any"], ["C", "C+"], ["B", "B+"], ["A", "A+"], ["S", "S"]], draft.min_tier, (v) => { draft.min_tier = v; }, "wide"))),
+    el("p", { class: "group-footer", text: "How well regarded the brand is. See and change the ranks in Brands." }),
     el("div", { class: "group-label", text: "Shops" }),
     el("div", { class: "group" },
       el("div", { class: "row" }, el("div", { class: "grow" }, "Premium shops only", el("span", { class: "sub", text: "M.J. Bale, P. Johnson, Harrolds, Aquila, Venroy, Bassike, Calibre" })),
@@ -605,32 +619,6 @@ function openFilters(onapply) {
 }
 
 // ── Product sheet ───────────────────────────────────────────
-
-function sparkline(history, current) {
-  const pts = [...history.map((h) => ({ t: new Date(h.at).getTime(), p: h.price, w: h.was_price })), { t: Date.now(), p: current }];
-  if (pts.length < 2) return null;
-  const W = 300, H = 90, pad = 6;
-  const t0 = pts[0].t, t1 = pts.at(-1).t || t0 + 1;
-  const prices = pts.flatMap((x) => [x.p, x.w].filter(Boolean));
-  const lo = Math.min(...prices) * 0.95, hi = Math.max(...prices) * 1.02;
-  const x = (t) => pad + ((t - t0) / Math.max(1, t1 - t0)) * (W - 2 * pad);
-  const y = (p) => H - pad - ((p - lo) / Math.max(1, hi - lo)) * (H - 2 * pad);
-  // Prices hold until they change, so draw steps.
-  let d = `M${x(pts[0].t)},${y(pts[0].p)}`;
-  for (let i = 1; i < pts.length; i++) d += ` H${x(pts[i].t)} V${y(pts[i].p)}`;
-  const area = `${d} V${H} H${x(pts[0].t)} Z`;
-  const was = pts.findLast((q) => q.w)?.w;
-  const svg = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Price history">
-    <path class="area" d="${area}"/>${was ? `<line class="was" x1="0" x2="${W}" y1="${y(was)}" y2="${y(was)}"/>` : ""}
-    <path class="line" d="${d}"/></svg>`;
-  const box = el("div", { class: "spark" });
-  box.innerHTML = svg;
-  box.append(el("div", { class: "spark-legend" },
-    el("span", { text: `Since ${new Date(t0).toLocaleDateString("en-AU", { day: "numeric", month: "short" })}` }),
-    el("span", { text: `Low ${money(Math.min(...pts.map((q) => q.p)))} · High ${money(Math.max(...pts.map((q) => q.p)))}` }),
-    was ? el("span", { text: `– – was ${money(was)}` }) : null));
-  return box;
-}
 
 function mySizesFor(category) {
   const group = Object.entries(status.size_groups).find(([, cats]) => cats.includes(category))?.[0];
@@ -653,6 +641,16 @@ function colourPicker(colours, currentId) {
     el("span", { class: "swatch-name", text: titleCase(c.colour) || "—" }),
     el("span", { class: "swatch-price", text: money(c.price) }));
   }));
+}
+
+function whyScore(d) {
+  return [
+    d.discount_pct && `${d.discount_pct}% off the shop’s “was” price${d.badges.includes("Store-wide sale") ? " (counted at half: this shop marks most of its range down)" : ""}`,
+    d.drop_pct && `dropped ${d.drop_pct}% since we last checked`,
+    d.badges.includes("Lowest price seen") && "the lowest price we’ve recorded",
+    d.fabric === "natural" && "natural fibres",
+    d.brand_tier && `a ${d.brand_tier}-tier brand`,
+  ].filter(Boolean);
 }
 
 async function openProduct(id, colours = null) {
@@ -679,6 +677,7 @@ async function openProduct(id, colours = null) {
   const [looks, occasions] = styleText(d);
   const facts = [
     ["Shop", d.store_name],
+    ["Brand tier", d.brand_tier || "Not ranked"],
     ["Style", looks],
     ["Good for", occasions],
     ["Colour", d.colour],
@@ -687,13 +686,7 @@ async function openProduct(id, colours = null) {
     ["Tracking since", d.first_seen ? new Date(d.first_seen).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" }) : "—"],
   ].filter((f) => f && f[1]);
 
-  const why = [
-    d.discount_pct && `${d.discount_pct}% off the shop’s “was” price${d.badges.includes("Store-wide sale") ? " (counted at half: this shop marks most of its range down)" : ""}`,
-    d.drop_pct && `dropped ${d.drop_pct}% since we last checked`,
-    d.badges.includes("Lowest price seen") && "the lowest price we’ve recorded",
-    d.fabric === "natural" && "natural fibres",
-    d.tier === "premium" && "a premium shop",
-  ].filter(Boolean);
+  const why = whyScore(d);
 
   openSheet(null, [
     el("div", { class: "detail-hero" },
@@ -734,7 +727,7 @@ const IDEAS = ["Old money date night", "Office, navy and grey", "Summer wedding"
 
 function outfitView() {
   const last = local.get("df.outfit", {});
-  const form = { brief: "", aesthetic: "", occasion: "", budget: 600, use_ai: false, my_sizes: true, premium_only: false, fabric: "any", include_storewide: true, ...last };
+  const form = { brief: "", aesthetic: "", occasion: "", budget: 600, use_ai: false, my_sizes: true, premium_only: false, min_tier: "", fabric: "any", include_storewide: true, ...last };
 
   const brief = el("textarea", { rows: 3, maxlength: 400, "aria-label": "Describe what you need", placeholder: "What’s it for? e.g. smart casual dinner, navy and stone. Or list pieces: navy blazer, white shirt, brown loafers" });
   brief.value = form.brief;
@@ -766,6 +759,7 @@ function outfitView() {
     el("div", { class: "group-label", text: "Options" }),
     el("div", { class: "group" },
       el("div", { class: "row" }, el("div", { class: "grow" }, "In my sizes", el("span", { class: "sub", text: "Set sizes in Stores" })), toggle(form.my_sizes, (v) => { form.my_sizes = v; }, "In my sizes")),
+      el("div", { class: "row" }, el("div", { class: "grow" }, "Top brands only", el("span", { class: "sub", text: "Ranked S or A in Brands" })), toggle(form.min_tier === "A", (v) => { form.min_tier = v ? "A" : ""; }, "Top brands only")),
       el("div", { class: "row" }, el("span", { class: "grow", text: "Premium shops only" }), toggle(form.premium_only, (v) => { form.premium_only = v; }, "Premium shops only")),
       el("div", { class: "row" }, el("div", { class: "grow" }, "Read my brief with AI",
         el("span", { class: "sub", text: status.ai ? "One small Claude call, under a cent; repeats are free" : "Add ANTHROPIC_API_KEY or OPENROUTER_API_KEY to .env to turn on" })),
@@ -944,6 +938,7 @@ async function route() {
   const [path, qs] = location.hash.slice(2).split("?");
   const params = new URLSearchParams(qs || "");
   if (path === "foryou") return foryouView({ page, show, dealCard, openProduct, refreshStatus, status: () => status });
+  if (path === "brands") return brandsView({ page, show, refreshControl });
   if (path === "outfit") return outfitView();
   if (path === "saved") return savedView();
   if (path === "insights" || path === "analytics") {

@@ -51,7 +51,7 @@ Each item gets a score out of 100:
 | Dollars saved; full marks at $200 | 10 |
 | Lowest price we have recorded (after 3 days of tracking) | 15 |
 | Fabric: natural 15, natural with a little stretch 9, unknown 5, synthetic 0 | 15 |
-| Shop tier: premium 15, mid 8 | 15 |
+| Brand: its rank in the tier list, S 15, A 12, B 9, C 5, D 2, unranked 7 | 15 |
 
 Gazman and Oxford mark most of their range down all the time, so their "was"
 discounts count at half and carry a **Store-wide sale** badge. You can hide
@@ -151,6 +151,11 @@ To try hosted mode locally: `VERCEL=1 APP_PASSWORD=… DATABASE_URL=postgresql:/
   a chip you can tap to remove. Sort by best deal, discount, price or newest.
   Tap an item to see its price history, sizes in stock (yours highlighted),
   its colours, the looks and occasions it suits, and why it scored as it did.
+* **Brands**: a tier list. Every brand is ranked S (benchmark makers) to D (fast
+  fashion or mostly logo) for make, materials and name. The ranks are opinions,
+  set in `brands.py`: tap a brand to browse its deals or move it, and your rank
+  wins everywhere, including deal scores. **Top brands** in Deals and Outfit
+  keeps to S and A.
 * **For You**: complete looks from today's deals, picked for you. The first
   visit asks four quick questions: which looks feel like you (up to three),
   what you dress for, colours you love and never wear, and your budget per
@@ -201,6 +206,7 @@ src/deal_finder/
 ├── normalize.py   raw product → category, fabric, colour, sizes, price, was price
 ├── db.py          SQLite or Postgres: products, price history, saved items, settings
 ├── auth.py        the hosted app's password
+├── brands.py      the brand tier list, and your own changes to it
 ├── deals.py       deal score, search and filters, shop mixing
 ├── analytics.py   market-wide numbers for the Insights page
 ├── style.py       style labels: looks, occasions, formality (free rules; optional model)

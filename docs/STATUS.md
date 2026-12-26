@@ -3,7 +3,7 @@
 Everything in `docs/SPEC.md` is built.
 
 - **Catalogue**: 13 Shopify shops, THE ICONIC and David Jones, refreshed on request. Country Road is searched through Serper when a key is set.
-- **Pages**: Deals, For You, Outfit, Insights, Saved and Stores.
+- **Pages**: Deals, Brands, For You, Outfit, Insights, Saved and Stores.
 - **Command line**: sync, deals, outfit and label.
 - **Hosting**: Vercel with Neon Postgres, behind a password.
 - **Checks**: `npm run check`, a pre-commit hook, and GitHub Actions.

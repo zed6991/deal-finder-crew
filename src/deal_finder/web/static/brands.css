@@ -1,0 +1,22 @@
+/* The brand tier list: a coloured rank, what it means, and its brands. */
+
+.tier-badge {
+  flex: none; display: inline-grid; place-items: center; align-self: center;
+  width: 18px; height: 18px; border-radius: 6px;
+  background: var(--tier, var(--fill-2)); color: #fff; font-size: 11px; font-weight: 700; line-height: 1;
+}
+.tier-badge.large { width: 44px; height: 44px; border-radius: 13px; font-size: 24px; }
+.tier-s { --tier: var(--indigo); }
+.tier-a { --tier: var(--blue); }
+.tier-b { --tier: var(--green-text); }
+.tier-c { --tier: var(--orange); }
+.tier-d, .tier-– { --tier: var(--fill-2); color: var(--label); }
+
+.tier-search { display: flex; margin: 16px 0; }
+.tiers { display: grid; gap: 14px; }
+.tier-row { background: var(--bg-raised); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); }
+.tier-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.tier-head p { margin: 0; color: var(--label-2); font-size: 15px; line-height: 1.35; }
+.tier-row .chip { background: var(--fill); box-shadow: none; }
+.tier-row .chip .i { color: var(--blue); }
+.tier-count, .tier-none { color: var(--label-2); font-size: 13px; }

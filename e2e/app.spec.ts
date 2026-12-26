@@ -36,6 +36,28 @@ test("an outfit is built within the budget, without a paid call", async ({ page 
   await expect(page.getByText("Hume Leather Loafer").first()).toBeVisible();
 });
 
+test("a brand can be browsed, moved and put back", async ({ page }) => {
+  await page.goto("/#/brands");
+  const tier = (name: string) => page.getByRole("region", { name: `${name} tier` });
+  const sheet = page.getByRole("dialog");
+  await tier("A")
+    .getByRole("button", { name: /M.J. Bale/ })
+    .click();
+  await sheet.getByText("S", { exact: true }).click();
+  await expect(page.locator("#toast")).toContainText("M.J. Bale moved to S");
+  await tier("S")
+    .getByRole("button", { name: /M.J. Bale/ })
+    .click();
+  await sheet.getByRole("button", { name: "Use Our Rank" }).click();
+  await tier("A")
+    .getByRole("button", { name: /M.J. Bale/ })
+    .click();
+  await sheet.getByRole("link", { name: "See M.J. Bale Deals" }).click();
+  await expect(page.getByRole("heading", { name: "M.J. Bale", level: 1 })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Bowral White Linen Shirt/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Cuba Stone Chino Pant/ })).toHaveCount(0);
+});
+
 test("every page opens on a phone", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));

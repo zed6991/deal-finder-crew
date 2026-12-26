@@ -115,6 +115,37 @@ export function emptyState(iconName, title, text, ...actions) {
   return el("div", { class: "empty" }, icon(iconName), el("h2", { text: title }), el("p", { text }), ...actions);
 }
 
+// A brand's rank in the tier list; nothing for a brand without one.
+export function tierBadge(tier, cls = "") {
+  return tier ? el("span", { class: `tier-badge tier-${tier.toLowerCase()} ${cls}`, title: `Brand tier ${tier}`, text: tier }) : null;
+}
+
+export function sparkline(history, current) {
+  const pts = [...history.map((h) => ({ t: new Date(h.at).getTime(), p: h.price, w: h.was_price })), { t: Date.now(), p: current }];
+  if (pts.length < 2) return null;
+  const W = 300, H = 90, pad = 6;
+  const t0 = pts[0].t, t1 = pts.at(-1).t || t0 + 1;
+  const prices = pts.flatMap((x) => [x.p, x.w].filter(Boolean));
+  const lo = Math.min(...prices) * 0.95, hi = Math.max(...prices) * 1.02;
+  const x = (t) => pad + ((t - t0) / Math.max(1, t1 - t0)) * (W - 2 * pad);
+  const y = (p) => H - pad - ((p - lo) / Math.max(1, hi - lo)) * (H - 2 * pad);
+  // Prices hold until they change, so draw steps.
+  let d = `M${x(pts[0].t)},${y(pts[0].p)}`;
+  for (let i = 1; i < pts.length; i++) d += ` H${x(pts[i].t)} V${y(pts[i].p)}`;
+  const area = `${d} V${H} H${x(pts[0].t)} Z`;
+  const was = pts.findLast((q) => q.w)?.w;
+  const svg = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Price history">
+    <path class="area" d="${area}"/>${was ? `<line class="was" x1="0" x2="${W}" y1="${y(was)}" y2="${y(was)}"/>` : ""}
+    <path class="line" d="${d}"/></svg>`;
+  const box = el("div", { class: "spark" });
+  box.innerHTML = svg;
+  box.append(el("div", { class: "spark-legend" },
+    el("span", { text: `Since ${new Date(t0).toLocaleDateString("en-AU", { day: "numeric", month: "short" })}` }),
+    el("span", { text: `Low ${money(Math.min(...pts.map((q) => q.p)))} · High ${money(Math.max(...pts.map((q) => q.p)))}` }),
+    was ? el("span", { text: `– – was ${money(was)}` }) : null));
+  return box;
+}
+
 // ── Sheet ───────────────────────────────────────────────────
 
 let lastFocus = null;

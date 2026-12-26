@@ -5,6 +5,7 @@ Deal Finder reads the public catalogues of Australian menswear shops, keeps ever
 ## What it must do
 
 - **Deals**: rank everything on sale by real value, with search, filters, and each item's price history.
+- **Brands**: a tier list, S to D, of how well regarded each brand is. The person can move any brand, and their rank always wins.
 - **For You**: complete looks from today's deals, chosen for the person's style, sizes and budget.
 - **Outfit**: up to three outfits from a description, a look or an occasion, each within budget.
 - **Insights**: the whole market at a glance.

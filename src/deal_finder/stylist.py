@@ -508,6 +508,7 @@ def build_outfit(  # noqa: C901, PLR0913, PLR0917
             stores=base.stores,
             fabric=plan.fabric if plan.fabric != "any" else base.fabric,
             premium_only=base.premium_only,
+            min_tier=base.min_tier,
             include_storewide=base.include_storewide,
             min_discount=base.min_discount,
             my_sizes=base.my_sizes,

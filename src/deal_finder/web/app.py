@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 
-from deal_finder import analytics, auth, extra, foryou, style, stylist
+from deal_finder import analytics, auth, brands, extra, foryou, style, stylist
 from deal_finder.db import DB, ON_VERCEL
 from deal_finder.deals import SIZE_GROUPS, Filters, sale_shares, score_row, search
 from deal_finder.normalize import CATEGORIES
@@ -41,6 +41,13 @@ else:
     Occasion = Literal[("", *style.OCCASIONS)]
 
 
+Tier = Literal["S", "A", "B", "C", "D", ""]
+
+
+class BrandRank(BaseModel):
+    tier: Tier
+
+
 class OutfitRequest(BaseModel):
     brief: str = Field("", max_length=400)
     aesthetic: Look = ""
@@ -49,6 +56,7 @@ class OutfitRequest(BaseModel):
     use_ai: bool = False
     my_sizes: bool = True
     premium_only: bool = False
+    min_tier: Tier = ""
     fabric: Literal["any", "natural", "stretch"] = "any"
     include_storewide: bool = True
     stores: list[str] = Field(default_factory=list)
@@ -93,7 +101,7 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None) -> FastAPI:  
         row = db.product(pid)
         if row is None:
             raise HTTPException(404, "No such product")
-        return score_row(row, sale_shares(db))
+        return score_row(row, sale_shares(db), ranks=brands.tiers(db))
 
     # ── Sign in ───────────────────────────────────────────────
 
@@ -196,6 +204,8 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None) -> FastAPI:  
         fabric: Literal["any", "natural", "stretch"] = "any",
         my_sizes: bool = False,
         premium_only: bool = False,
+        brand: Annotated[list[str], Query()] = [],  # noqa: B006
+        min_tier: Tier = "",
         include_storewide: bool = True,
         look: Annotated[Look, Query(alias="style")] = "",
         occasion: Occasion = "",
@@ -213,6 +223,8 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None) -> FastAPI:  
             fabric=fabric,
             my_sizes=my_sizes,
             premium_only=premium_only,
+            brands=brand,
+            min_tier=min_tier,
             include_storewide=include_storewide,
             style=look,
             occasion=occasion,
@@ -226,6 +238,17 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None) -> FastAPI:  
         for d in result["items"]:
             d["saved"] = d["id"] in saved
         return result
+
+    @app.get("/api/brands")
+    def brand_list() -> dict:
+        return brands.listing(db)
+
+    @app.put("/api/brands/{key}")
+    def rank_brand(key: str, body: BrandRank) -> dict:
+        if not any(b["key"] == key for b in brands.listing(db)["brands"]):
+            raise HTTPException(404, "No such brand")
+        brands.move(db, key, body.tier)
+        return brands.listing(db)
 
     @app.get("/api/analytics")
     def insights() -> dict:
@@ -247,12 +270,12 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None) -> FastAPI:  
     @app.get("/api/saved")
     def saved_items() -> list[dict]:
         out = []
-        shares = sale_shares(db)
+        shares, ranks = sale_shares(db), brands.tiers(db)
         for pid, s in db.saved().items():
             row = db.product(pid)
             if row is None:
                 continue
-            d = score_row(row, shares)
+            d = score_row(row, shares, ranks=ranks)
             d["saved"] = True
             d["saved_price"] = s["saved_price"]
             d["saved_at"] = s["saved_at"]
@@ -292,6 +315,7 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None) -> FastAPI:  
             fabric=body.fabric,
             my_sizes=body.my_sizes,
             premium_only=body.premium_only,
+            min_tier=body.min_tier,
             include_storewide=body.include_storewide,
         )
         result = stylist.build_outfit(db, plan, body.budget, settings()["sizes"], base)
@@ -366,14 +390,14 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None) -> FastAPI:  
 
     @app.get("/api/foryou/saved")
     def foryou_saved() -> list[dict]:
-        shares = sale_shares(db)
+        shares, ranks = sale_shares(db), brands.tiers(db)
         out = []
         for look in foryou.saved_looks(db):
             pieces = []
             for pid in look["ids"]:
                 row = db.product(pid)
                 if row is not None:
-                    pieces.append({**score_row(row, shares), "active": bool(row["active"])})
+                    pieces.append({**score_row(row, shares, ranks=ranks), "active": bool(row["active"])})
             mark_saved(pieces)
             live = [d for d in pieces if d["in_stock"] and d["active"]]
             out.append(
