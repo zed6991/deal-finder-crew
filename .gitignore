@@ -6,3 +6,11 @@ __pycache__/
 data/
 .vercel
 .env*
+.ruff_cache/
+.coverage
+
+# Node tools and Playwright
+node_modules/
+e2e/test-results/
+playwright-report/
+.playwright-mcp/

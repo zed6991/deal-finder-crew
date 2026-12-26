@@ -83,8 +83,8 @@ def dislike(db: DB, pid: str, item: dict) -> None:
 def pairs(profile: Profile) -> list[tuple[str | None, str | None]]:
     """Each look you like with each occasion you dress for, alternating so the
     first few outfits cover different looks and occasions."""
-    looks = profile.aesthetics or [None]
-    occasions = profile.occasions or [None]
+    looks: list[str | None] = [*profile.aesthetics] or [None]
+    occasions: list[str | None] = [*profile.occasions] or [None]
     grid = list(product(looks, occasions))
     # Diagonal order: (a1,o1), (a2,o2), (a1,o2), (a2,o1)…
     grid.sort(

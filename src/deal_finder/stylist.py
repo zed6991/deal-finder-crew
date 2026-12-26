@@ -14,10 +14,11 @@ colours, or one piece far more formal than the rest.
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import re
 from collections.abc import Callable
-from typing import Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -25,6 +26,8 @@ from deal_finder.db import DB
 from deal_finder.deals import Filters, search
 from deal_finder.normalize import _RULES_RE, CATEGORIES
 from deal_finder.style import AESTHETICS, OCCASIONS, formality_range
+
+log = logging.getLogger(__name__)
 
 Category = Literal[
     "Suits",
@@ -44,8 +47,11 @@ Category = Literal[
 ]
 MODEL = os.environ.get("DEAL_FINDER_MODEL", "claude-opus-5")
 OPENROUTER_URL = "https://openrouter.ai/api"
-Aesthetic = Literal[tuple(AESTHETICS)]  # type: ignore[valid-type]
-Occasion = Literal[tuple(OCCASIONS)]  # type: ignore[valid-type]
+if TYPE_CHECKING:  # type checkers cannot read a Literal built from a dict
+    Aesthetic = Occasion = str
+else:
+    Aesthetic = Literal[tuple(AESTHETICS)]
+    Occasion = Literal[tuple(OCCASIONS)]
 LOOKS = 3
 REUSED = 25  # points against repeating a piece from an earlier look
 LOOK_FIRST = 40  # extra points, in For You, for a piece labelled with the chosen look
@@ -68,7 +74,7 @@ class Plan(BaseModel):
     source: Literal["preset", "keywords", "ai"] = "preset"
 
 
-def S(category: str, *keywords: str) -> Slot:
+def S(category: Category, *keywords: str) -> Slot:
     return Slot(category=category, keywords=list(keywords))
 
 
@@ -256,6 +262,7 @@ def plan_free(brief: str, aesthetic: str | None = None, occasion: str | None = N
     # Named garments, each with the colour written just before it:
     # "a navy blazer, white shirt and brown loafers".
     found = []
+    cat: Any  # the rules only name real categories
     for cat, rx in _RULES_RE:
         for m in rx.finditer(text):
             before = text[max(0, m.start() - 24) : m.start()].split()[-2:]
@@ -356,7 +363,7 @@ def _ask_openrouter(brief: str) -> Plan | None:
         tools=[{"name": "plan_outfit", "description": "Record the outfit plan.", "input_schema": schema}],
         tool_choice={"type": "tool", "name": "plan_outfit"},
     )
-    block = next((b for b in response.content if getattr(b, "type", "") == "tool_use"), None)
+    block: Any = next((b for b in response.content if getattr(b, "type", "") == "tool_use"), None)
     return Plan.model_validate(block.input) if block else None
 
 
@@ -393,7 +400,7 @@ def plan_for(
                 }
             )
         except Exception:  # network, quota, bad key: the free reading still works
-            pass
+            log.warning("reading the brief with a model failed", exc_info=True)
     return plan_free(brief, aesthetic, occasion)
 
 
@@ -479,7 +486,7 @@ def _summary(picks: list[dict | None], budget: float) -> dict:
     }
 
 
-def build_outfit(
+def build_outfit(  # noqa: C901, PLR0913, PLR0917
     db: DB,
     plan: Plan,
     budget: float,
@@ -548,9 +555,9 @@ def build_outfit(
         looks.append(_summary(picks, budget))
         earlier |= {family(d) for d in chosen}
 
-    first = looks[0]["picks"] if looks else [None] * len(pools)
+    first: list[dict | None] = looks[0]["picks"] if looks else [None] * len(pools)
     slots = []
-    for i, (slot, pool) in enumerate(zip(plan.slots, pools)):
+    for i, (slot, pool) in enumerate(zip(plan.slots, pools, strict=True)):
         pick = first[i]
         # Other looks' pieces first, so swapping between looks stays one tap away.
         others = [look["picks"][i] for look in looks[1:] if look["picks"][i]]

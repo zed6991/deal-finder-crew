@@ -19,8 +19,46 @@ deal_finder = "deal_finder.main:cli"
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
-
 [dependency-groups]
 dev = [
     "pytest>=9.1.1",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.16.9",
 ]
+
+[tool.ruff]
+line-length = 120
+include = ["app.py", "src/**/*.py", "tests/**/*.py", "e2e/**/*.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "SIM", "UP", "PL", "S", "PT", "FAST", "C90", "PLR1702"]
+ignore = [
+    "E501", # the formatter wraps code; what is left is long text
+    "PLC0415", # slow or optional imports (psycopg, anthropic) load only when used
+    "PLR2004", # scoring and labelling rules are full of plain numbers
+]
+preview = true
+explicit-preview-rules = true
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.per-file-ignores]
+"e2e/server.py" = ["E402"] # clears the environment before importing the app
+"tests/*" = ["S101", "S105", "S106", "PLR0913", "PLR0917"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--cov --cov-report=term-missing"
+
+[tool.coverage.run]
+source = ["deal_finder"]
+
+[tool.coverage.report]
+fail_under = 80
+
+[tool.pyright]
+include = ["app.py", "src", "e2e"]
+venvPath = "."
+venv = ".venv"
+pythonVersion = "3.10"

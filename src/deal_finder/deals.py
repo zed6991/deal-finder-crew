@@ -23,8 +23,8 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 
 from deal_finder.db import DB, parse_time
-from deal_finder.style import fits, style_of
 from deal_finder.stores import BY_KEY
+from deal_finder.style import fits, style_of
 
 STOREWIDE_SHARE = 0.6
 RECENT_DROP = timedelta(days=14)
@@ -102,7 +102,7 @@ def score_row(row: sqlite3.Row | dict, shares: dict[str, float], at: datetime | 
     pts = 45 * min(effective, 60) / 60
     pts += 10 * min(saved, 200) / 200
     pts += 15 if lowest else 0
-    pts += {"natural": 15, "stretch": 9, "unknown": 5}.get(r.get("fabric"), 0)
+    pts += {"natural": 15, "stretch": 9, "unknown": 5}.get(r.get("fabric") or "", 0)
     pts += 15 if store and store.tier == "premium" else 8
     score = round(pts)
 
@@ -144,7 +144,7 @@ def score_row(row: sqlite3.Row | dict, shares: dict[str, float], at: datetime | 
     }
 
 
-def search(db: DB, f: Filters, sizes: dict[str, str] | None = None) -> dict:
+def search(db: DB, f: Filters, sizes: dict[str, str] | None = None) -> dict:  # noqa: C901
     """Filter and score the cached catalogue, then sort and page."""
     stores = {s for s in f.stores if s in BY_KEY}
     if f.premium_only:
@@ -154,7 +154,7 @@ def search(db: DB, f: Filters, sizes: dict[str, str] | None = None) -> dict:
     fabrics = {"natural": {"natural"}, "stretch": {"natural", "stretch"}}.get(f.fabric)
     words = [w.lower() for w in f.q.split()[:8]]
 
-    def keep(r: dict) -> bool:
+    def keep(r: dict) -> bool:  # noqa: PLR0911
         if f.in_stock and not r["in_stock"]:
             return False
         if cats and r["category"] not in cats:
@@ -228,9 +228,8 @@ def group_colours(items: list[dict], keep: int = 8) -> list[dict]:
         lead = leads.get(key)
         entry = {"id": d["id"], "colour": d.get("colour"), "image": d.get("image"), "price": d["price"]}
         if lead is None:
-            d = {**d, "colours": [entry]}
-            leads[key] = d
-            out.append(d)
+            leads[key] = {**d, "colours": [entry]}
+            out.append(leads[key])
         elif len(lead["colours"]) < keep:
             lead["colours"].append(entry)
     return out

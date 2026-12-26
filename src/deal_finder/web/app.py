@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from datetime import timedelta
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
@@ -34,8 +34,11 @@ class Settings(BaseModel):
     sizes: dict[str, str] = Field(default_factory=dict)
 
 
-Look = Literal[("", *style.AESTHETICS)]  # type: ignore[valid-type]
-Occasion = Literal[("", *style.OCCASIONS)]  # type: ignore[valid-type]
+if TYPE_CHECKING:  # type checkers cannot read a Literal built from a dict
+    Look = Occasion = str
+else:
+    Look = Literal[("", *style.AESTHETICS)]
+    Occasion = Literal[("", *style.OCCASIONS)]
 
 
 class OutfitRequest(BaseModel):
@@ -61,7 +64,7 @@ class Login(BaseModel):
     password: str = Field(max_length=200)
 
 
-def create_app(db: DB | None = None, syncer: Syncer | None = None) -> FastAPI:
+def create_app(db: DB | None = None, syncer: Syncer | None = None) -> FastAPI:  # noqa: C901, PLR0915
     db = db or DB()
     syncer = syncer or Syncer(db)
     app = FastAPI(title="Deal Finder", docs_url=None if ON_VERCEL else "/api/docs", redoc_url=None)
@@ -183,22 +186,22 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None) -> FastAPI:
     # ── Deals ─────────────────────────────────────────────────
 
     @app.get("/api/deals")
-    def deals(
+    def deals(  # noqa: PLR0913, PLR0917
         q: str = "",
-        category: list[str] = Query(default=[]),
-        store: list[str] = Query(default=[]),
-        min_discount: int = Query(0, ge=0, le=95),
-        min_price: float | None = Query(None, ge=0),
-        max_price: float | None = Query(None, ge=0),
+        category: Annotated[list[str], Query()] = [],  # noqa: B006
+        store: Annotated[list[str], Query()] = [],  # noqa: B006
+        min_discount: Annotated[int, Query(ge=0, le=95)] = 0,
+        min_price: Annotated[float | None, Query(ge=0)] = None,
+        max_price: Annotated[float | None, Query(ge=0)] = None,
         fabric: Literal["any", "natural", "stretch"] = "any",
         my_sizes: bool = False,
         premium_only: bool = False,
         include_storewide: bool = True,
-        look: Look = Query("", alias="style"),
+        look: Annotated[Look, Query(alias="style")] = "",
         occasion: Occasion = "",
         sort: Literal["score", "discount", "price", "price_desc", "newest"] = "score",
-        limit: int = Query(48, ge=1, le=200),
-        offset: int = Query(0, ge=0),
+        limit: Annotated[int, Query(ge=1, le=200)] = 48,
+        offset: Annotated[int, Query(ge=0)] = 0,
     ) -> dict:
         f = Filters(
             q=q[:100],
@@ -321,7 +324,7 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None) -> FastAPI:
         return {"profile": p.model_dump(), "disliked": len(foryou.disliked(db)["ids"])}
 
     @app.get("/api/foryou")
-    def foryou_looks(round: int = Query(0, ge=0, le=50)) -> dict:  # noqa: A002
+    def foryou_looks(round: Annotated[int, Query(ge=0, le=50)] = 0) -> dict:  # noqa: A002
         p = foryou.get_profile(db)
         if not p or not p.ready:
             return {"profile": None, "looks": []}
@@ -394,7 +397,7 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None) -> FastAPI:
         foryou.unsave_look(db, look_id)
 
     @app.get("/api/extra")
-    def extra_search(q: str = Query(min_length=2, max_length=120)) -> dict:
+    def extra_search(q: Annotated[str, Query(min_length=2, max_length=120)]) -> dict:
         try:
             return extra.search(db, q)
         except RuntimeError as exc:

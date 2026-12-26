@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 import requests
 
 from deal_finder import style
-from deal_finder.db import DB, ON_VERCEL, parse_time
+from deal_finder.db import DB, ON_VERCEL
 from deal_finder.normalize import Product, from_listing, from_shopify
 from deal_finder.scrape import fetch_listing
 from deal_finder.stores import FEEDS, Store
@@ -54,8 +54,8 @@ def fetch_shopify(store: Store, session: requests.Session | None = None, pause: 
             # Shops throttle quick page runs; wait as asked, or back off.
             wait = resp.headers.get("Retry-After", "")
             time.sleep(float(wait) if wait.replace(".", "").isdigit() else 2 ** (attempt + 1))
-        resp.raise_for_status()
-        batch = resp.json().get("products", [])
+        resp.raise_for_status()  # pyright: ignore[reportPossiblyUnboundVariable] - the loop always runs
+        batch = resp.json().get("products", [])  # pyright: ignore[reportPossiblyUnboundVariable]
         products.extend(batch)
         if len(batch) < PAGE_SIZE:
             break
@@ -86,7 +86,9 @@ class Syncer:
         done = self.db.syncs()
         cutoff = datetime.now(timezone.utc) - STALE_AFTER
         return [
-            s for s in stores if s.key not in done or not done[s.key]["ok"] or parse_time(done[s.key]["at"]) < cutoff
+            s
+            for s in stores
+            if s.key not in done or not done[s.key]["ok"] or datetime.fromisoformat(done[s.key]["at"]) < cutoff
         ]
 
     def sync_store(self, store: Store) -> dict:
@@ -115,6 +117,6 @@ class Syncer:
             return {}
         try:
             with ThreadPoolExecutor(max_workers=workers) as pool:
-                return dict(zip((s.key for s in stores), pool.map(self.sync_store, stores)))
+                return dict(zip((s.key for s in stores), pool.map(self.sync_store, stores), strict=True))
         finally:
             self._lock.release()

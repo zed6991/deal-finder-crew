@@ -27,8 +27,10 @@ def test_record_tracks_price_changes(db):
     assert [h["price"] for h in db.history("mjbale:coat")] == [500, 350]
 
     d = score_row(row, {})
-    assert d["drop_pct"] == 30 and d["discount_pct"] == 30
-    assert "Just dropped" in d["badges"] and "Lowest price seen" in d["badges"]
+    assert d["drop_pct"] == 30
+    assert d["discount_pct"] == 30
+    assert "Just dropped" in d["badges"]
+    assert "Lowest price seen" in d["badges"]
 
 
 def test_products_that_vanish_are_marked_inactive(db):

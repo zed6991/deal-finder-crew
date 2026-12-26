@@ -140,7 +140,7 @@ class Product:
         return round((self.was_price - self.price) / self.was_price * 100)
 
 
-def fabric_verdict(composition: str | None) -> str:
+def fabric_verdict(composition: str | None) -> str:  # noqa: PLR0911
     """natural, stretch (natural + up to 5% elastane), synthetic or unknown."""
     if not composition:
         return "unknown"
@@ -148,8 +148,8 @@ def fabric_verdict(composition: str | None) -> str:
     parts = _PERCENT.findall(text)
     if parts:
         stretch = 0.0
-        for pct, fibre in parts:
-            fibre = f" {fibre.strip()} "
+        for pct, name in parts:
+            fibre = f" {name.strip()} "
             if any(s in fibre for s in SYNTHETIC):
                 return "synthetic"
             if any(s in fibre for s in STRETCH):
@@ -172,8 +172,8 @@ ONE_SIZE = re.compile(r"^(all|one size|os|o/s|default title|osfa|n/?a)$", re.I)
 
 def category_of(*texts: str) -> str | None:
     """First category whose rule matches, trying each text in turn."""
-    for text in texts:
-        text = _SLEEVE.sub(" ", text or "")
+    for raw in texts:
+        text = _SLEEVE.sub(" ", raw or "")
         for cat, rx in _RULES_RE:
             if rx.search(text):
                 return cat
@@ -194,9 +194,9 @@ def _strip_html(text: str | None) -> str:
 def composition_of(tags: list[str], body: str) -> str | None:
     for t in tags:
         key, _, val = t.partition(":")
-        if val and key.lower().strip() in ("comp", "x-ap21r_comp", "composition", "fabric", "material"):
-            if re.search(r"\d\s*%|" + "|".join(NATURAL + SYNTHETIC), val, re.I):
-                return re.sub(r"\s+", " ", val).strip()
+        named = val and key.lower().strip() in ("comp", "x-ap21r_comp", "composition", "fabric", "material")
+        if named and re.search(r"\d\s*%|" + "|".join(NATURAL + SYNTHETIC), val, re.I):
+            return re.sub(r"\s+", " ", val).strip()
     m = _COMPOSITION.search(_strip_html(body))
     return re.sub(r"\s+", " ", m.group(0)).strip(" ,.&/") if m else None
 
@@ -209,7 +209,7 @@ def _money(value) -> float | None:
     return v if v > 0 else None
 
 
-def from_shopify(store: Store, raw: dict) -> Product | None:
+def from_shopify(store: Store, raw: dict) -> Product | None:  # noqa: C901
     """Normalise one /products.json entry, or None if it is not menswear."""
     tags = raw.get("tags") or []
     if isinstance(tags, str):

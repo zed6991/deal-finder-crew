@@ -41,7 +41,8 @@ def test_hosted_without_password_shows_setup(make, monkeypatch):
     monkeypatch.setattr(auth, "required", lambda: True)
     c = make()
     r = c.get("/")
-    assert r.status_code == 503 and "APP_PASSWORD" in r.text
+    assert r.status_code == 503
+    assert "APP_PASSWORD" in r.text
     assert c.get("/api/deals").status_code == 503
     assert c.get("/login").status_code == 200  # still reachable
 
@@ -49,7 +50,8 @@ def test_hosted_without_password_shows_setup(make, monkeypatch):
 def test_password_protects_pages_and_api(make):
     c = make(APP_PASSWORD="hunter2-long-enough")
     r = c.get("/", follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/login"
+    assert r.status_code == 303
+    assert r.headers["location"] == "/login"
     assert c.get("/api/deals").status_code == 401
     assert c.get("/static/app.css").status_code == 200  # assets stay public
     assert c.get("/login").status_code == 200
@@ -77,7 +79,8 @@ def test_tokens_expire_and_resist_tampering(monkeypatch):
     assert not auth.valid(t, now=1000 + auth.LIFETIME + 1)
     expires, sig = t.split(".")
     assert not auth.valid(f"{int(expires) + 999}.{sig}", now=1001)
-    assert not auth.valid("garbage", now=1001) and not auth.valid(None)
+    assert not auth.valid("garbage", now=1001)
+    assert not auth.valid(None)
 
 
 def test_catalogue_cache_refreshes_after_a_sync(db):
@@ -94,7 +97,8 @@ def test_unchanged_products_are_not_rewritten(db):
     db.record("mjbale", [p], at="2026-01-01T00:00:00+00:00")
     db.record("mjbale", [p], at="2026-01-02T00:00:00+00:00")
     row = db.product("mjbale:knit")
-    assert row["last_seen"] == "2026-01-02T00:00:00+00:00" and row["first_seen"] == "2026-01-01T00:00:00+00:00"
+    assert row["last_seen"] == "2026-01-02T00:00:00+00:00"
+    assert row["first_seen"] == "2026-01-01T00:00:00+00:00"
     assert len(db.history("mjbale:knit")) == 1
 
 

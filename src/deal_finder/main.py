@@ -90,7 +90,7 @@ def outfit(args) -> None:
     print(f"{plan.look} (read by {plan.source}), budget ${args.budget:,.0f}")
     for n, look in enumerate(result["looks"], 1):
         print(f"\nLook {n}: ${look['total']:,.2f} from {look['shops']} shops · saved ${look['saved']:,.2f}")
-        for s, d in zip(result["slots"], look["picks"]):
+        for s, d in zip(result["slots"], look["picks"], strict=True):
             print(f"{s['slot']['category']:<12}", _line(d) if d else "nothing within budget")
             if d:
                 print(f"{'':<12}      {d['url']}")

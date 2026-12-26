@@ -15,11 +15,14 @@ def labels(category, title, colour="", composition="", store="peterjackson", fab
 
 def test_rules_label_looks():
     knit = labels("Knitwear", "Cashmere Crew Neck Knit", "Camel", "100% Cashmere", "mjbale", "natural")
-    assert "old_money" in knit["aesthetics"] and "streetwear" not in knit["aesthetics"]
+    assert "old_money" in knit["aesthetics"]
+    assert "streetwear" not in knit["aesthetics"]
     hoodie = labels("Sweats", "Logo Hoodie", "Black")
-    assert hoodie["aesthetics"] == ["streetwear"] and hoodie["patterned"]
+    assert hoodie["aesthetics"] == ["streetwear"]
+    assert hoodie["patterned"]
     suit = labels("Suits", "Navy Wool Suit", "Navy", "100% Wool", "mjbale", "natural")
-    assert "tailored" in suit["aesthetics"] and suit["formality"] == 5
+    assert "tailored" in suit["aesthetics"]
+    assert suit["formality"] == 5
     assert (
         "coastal"
         in labels("Shirts", "Resort Camp Collar Shirt", "White", "100% Linen", "venroy", "natural")["aesthetics"]
@@ -35,9 +38,11 @@ def test_rules_label_occasions_by_formality():
     assert labels("Trousers", "Pleated Wool Trouser")["formality"] == 4
     assert labels("Trousers", "Drawstring Jogger")["formality"] == 1
     shorts = labels("Shorts", "Linen Short")
-    assert "office" not in shorts["occasions"] and "holiday" in shorts["occasions"]
+    assert "office" not in shorts["occasions"]
+    assert "holiday" in shorts["occasions"]
     shirt = labels("Shirts", "Business Shirt", "White")
-    assert {"office", "wedding"} <= set(shirt["occasions"]) and "holiday" not in shirt["occasions"]
+    assert {"office", "wedding"} <= set(shirt["occasions"])
+    assert "holiday" not in shirt["occasions"]
     assert labels("Accessories", "Silk Tie")["occasions"] == ["office", "wedding"]
 
 
@@ -51,7 +56,8 @@ def test_model_labels_replace_rule_labels():
         ),
     }
     s = style_of(row)
-    assert s["aesthetics"] == ["minimalist"] and s["source"] == "ai"
+    assert s["aesthetics"] == ["minimalist"]
+    assert s["source"] == "ai"
     assert style_of({**row, "ai_style": "not json"})["source"] == "rules"
 
 
@@ -134,13 +140,16 @@ def test_model_labels_are_stored_once_and_used(db, monkeypatch):
         },
     )
     result = style.label_new(db)
-    assert result["labelled"] == 3 and len(fake.calls) == 1
-    assert made[0]["base_url"] == style.OPENROUTER_URL and made[0]["auth_token"] == "or-test"
+    assert result["labelled"] == 3
+    assert len(fake.calls) == 1
+    assert made[0]["base_url"] == style.OPENROUTER_URL
+    assert made[0]["auth_token"] == "or-test"
     assert fake.calls[0]["model"] == style.LABEL_MODEL
     assert fake.calls[0]["tool_choice"] == {"type": "tool", "name": "label_products"}
 
     short = next(d for d in search(db, Filters())["items"] if d["title"] == "Linen Short")
-    assert short["style"]["source"] == "ai" and short["style"]["aesthetics"] == ["coastal"]
+    assert short["style"]["source"] == "ai"
+    assert short["style"]["aesthetics"] == ["coastal"]
     assert style.counts(db) == {"total": 3, "labelled": 3}
     assert style.used_today(db) == 3
 
@@ -161,7 +170,8 @@ def test_unknown_words_from_the_model_are_dropped(db, monkeypatch):
     )
     assert style.label_new(db)["labelled"] == 2  # the hoodie's formality is impossible, so the rules keep it
     knit = next(d for d in search(db, Filters())["items"] if d["title"] == "Cashmere Crew Knit")
-    assert knit["style"]["aesthetics"] == ["rugged"] and knit["style"]["occasions"] == []
+    assert knit["style"]["aesthetics"] == ["rugged"]
+    assert knit["style"]["occasions"] == []
 
 
 def test_labelling_respects_the_daily_cap(db, monkeypatch):

@@ -35,13 +35,16 @@ def test_serves_the_app(client):
     assert client.get("/static/app.js").status_code == 200
     st = client.get("/api/status").json()
     mj = next(s for s in st["stores"] if s["key"] == "mjbale")
-    assert mj["products"] == 3 and mj["on_sale"] == 3
-    assert not st["empty"] and "Knitwear" in st["categories"]
+    assert mj["products"] == 3
+    assert mj["on_sale"] == 3
+    assert not st["empty"]
+    assert "Knitwear" in st["categories"]
 
 
 def test_deals_and_filters(client):
     r = client.get("/api/deals").json()
-    assert r["total"] == 3 and r["items"][0]["title"] == "Navy Wool Coat"
+    assert r["total"] == 3
+    assert r["items"][0]["title"] == "Navy Wool Coat"
     r = client.get("/api/deals", params={"category": "Shirts"}).json()
     assert [d["title"] for d in r["items"]] == ["White Oxford Shirt"]
     assert client.get("/api/deals", params={"sort": "nonsense"}).status_code == 422
@@ -50,10 +53,13 @@ def test_deals_and_filters(client):
 def test_product_save_and_watchlist(client):
     pid = "mjbale:coat"
     d = client.get(f"/api/products/{pid}").json()
-    assert d["price"] == 300 and len(d["history"]) == 1 and d["saved"] is False
+    assert d["price"] == 300
+    assert len(d["history"]) == 1
+    assert d["saved"] is False
     assert client.put(f"/api/saved/{pid}").status_code == 204
     saved = client.get("/api/saved").json()
-    assert saved[0]["id"] == pid and saved[0]["change"] == 0
+    assert saved[0]["id"] == pid
+    assert saved[0]["change"] == 0
     assert client.get("/api/deals").json()["items"][0]["saved"] is True
     assert client.delete(f"/api/saved/{pid}").status_code == 204
     assert client.get("/api/saved").json() == []
@@ -71,12 +77,14 @@ def test_sizes_setting_filters_deals(client):
 def test_outfit(client):
     r = client.post("/api/outfit", json={"brief": "navy coat and white shirt", "budget": 400}).json()
     assert [s["pick"]["title"] for s in r["slots"]] == ["Navy Wool Coat", "White Oxford Shirt"]
-    assert r["total"] == 360 and r["saved"] == 490
+    assert r["total"] == 360
+    assert r["saved"] == 490
 
 
 def test_paid_search_needs_a_key(client):
     r = client.get("/api/extra", params={"q": "blazer"})
-    assert r.status_code == 400 and "SERPER_API_KEY" in r.json()["detail"]
+    assert r.status_code == 400
+    assert "SERPER_API_KEY" in r.json()["detail"]
 
 
 def test_sync_one_shop(client):
@@ -127,15 +135,20 @@ def test_paid_search_filters_caches_and_caps(db, monkeypatch):
 
 def test_analytics(client):
     r = client.get("/api/analytics").json()
-    assert r["totals"]["tracked"] == 3 and r["totals"]["on_sale"] == 3
-    assert r["top_deals"][0]["title"] == "Navy Wool Coat" and r["top_deals"][0]["saved"] is False
-    assert len(r["drops_by_day"]) == 30 and r["stores"][0]["key"] == "mjbale"
+    assert r["totals"]["tracked"] == 3
+    assert r["totals"]["on_sale"] == 3
+    assert r["top_deals"][0]["title"] == "Navy Wool Coat"
+    assert r["top_deals"][0]["saved"] is False
+    assert len(r["drops_by_day"]) == 30
+    assert r["stores"][0]["key"] == "mjbale"
 
 
 def test_style_filters_and_vocabulary(client):
     st = client.get("/api/status").json()
-    assert st["aesthetics"]["old_money"] == "Old money" and st["occasions"]["office"] == "Office"
-    assert st["labels"]["ai"] is False and st["labels"]["total"] == 3
+    assert st["aesthetics"]["old_money"] == "Old money"
+    assert st["occasions"]["office"] == "Office"
+    assert st["labels"]["ai"] is False
+    assert st["labels"]["total"] == 3
     r = client.get("/api/deals", params={"occasion": "office"}).json()
     assert {d["title"] for d in r["items"]} >= {"White Oxford Shirt"}
     assert all("office" in d["style"]["occasions"] for d in r["items"])
@@ -148,6 +161,7 @@ def test_outfit_from_a_look_alone(client):
     r = client.post("/api/outfit", json={"aesthetic": "old_money", "budget": 500})
     assert r.status_code == 200
     body = r.json()
-    assert body["plan"]["aesthetic"] == "old_money" and body["looks"]
+    assert body["plan"]["aesthetic"] == "old_money"
+    assert body["looks"]
     assert client.post("/api/outfit", json={"budget": 500}).status_code == 422
     assert client.post("/api/outfit", json={"brief": "x", "occasion": "rave", "budget": 500}).status_code == 422

@@ -1,0 +1,36 @@
+{
+  "name": "deal-finder",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  },
+  "scripts": {
+    "prepare": "lefthook install && playwright install chromium",
+    "dev": "uv run uvicorn app:app --reload --reload-dir src",
+    "format": "uv run ruff format && prettier --write -u e2e *.config.*",
+    "check": "npm run check:python && npm run check:web && npm run e2e",
+    "check:python": "uv run ruff format --check && uv run ruff check && pyright && uv run pytest -q",
+    "check:web": "prettier --check -u e2e *.config.* && eslint src/deal_finder/web/static e2e *.config.* && tsc",
+    "e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.63.0",
+    "@types/node": "^26.6.3",
+    "eslint": "^10.11.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-playwright": "^2.12.0",
+    "eslint-plugin-sonarjs": "^4.2.1",
+    "globals": "^17.12.0",
+    "lefthook": "^2.1.14",
+    "prettier": "^3.9.9",
+    "pyright": "^1.1.414",
+    "typescript": "6.0.3",
+    "typescript-eslint": "^8.70.1"
+  },
+  "allowScripts": {
+    "lefthook": false,
+    "fsevents": false
+  }
+}

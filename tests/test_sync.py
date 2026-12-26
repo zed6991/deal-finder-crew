@@ -59,5 +59,6 @@ def test_one_broken_shop_does_not_stop_the_rest(db):
     assert results["mjbale"]["count"] == 1
     assert "error" in results["gazman"]
     syncs = db.syncs()
-    assert syncs["mjbale"]["ok"] == 1 and syncs["gazman"]["ok"] == 0
+    assert syncs["mjbale"]["ok"] == 1
+    assert syncs["gazman"]["ok"] == 0
     assert [s.key for s in Syncer(db, fetch).stale([BY_KEY["mjbale"], BY_KEY["gazman"]])] == ["gazman"]

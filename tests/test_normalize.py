@@ -73,9 +73,11 @@ def test_from_shopify_reads_prices_sizes_and_fabric(mjbale):
     assert p.id == "mjbale:horatio-peacoat"
     assert p.url == "https://www.mjbale.com/products/horatio-peacoat"
     assert (p.category, p.price, p.was_price, p.discount_pct) == ("Outerwear", 399, 699, 43)
-    assert p.sizes == ["S", "M", "L"] and p.colour == "Navy"
+    assert p.sizes == ["S", "M", "L"]
+    assert p.colour == "Navy"
     assert (p.composition, p.fabric) == ("100% Wool", "natural")
-    assert p.brand == "M.J. Bale" and p.in_stock
+    assert p.brand == "M.J. Bale"
+    assert p.in_stock
 
 
 def test_from_shopify_composition_from_description(mjbale):
@@ -84,7 +86,8 @@ def test_from_shopify_composition_from_description(mjbale):
         raw("chino", "Tapered Chino", 99, ptype="Trousers", body="<p>Made in Italy.</p><p>98% Cotton 2% Elastane</p>"),
     )
     assert p.fabric == "stretch"
-    assert p.was_price is None and p.discount_pct == 0
+    assert p.was_price is None
+    assert p.discount_pct == 0
 
 
 def test_from_shopify_drops_non_menswear_and_extras(mjbale):
@@ -97,21 +100,25 @@ def test_from_shopify_drops_non_menswear_and_extras(mjbale):
 
 def test_brushed_fabric_is_not_a_brush(mjbale):
     p = from_shopify(mjbale, raw("b", "Brushed Twill Check Shirt", 60, ptype="Long Sleeve Shirt"))
-    assert p is not None and p.category == "Shirts"
+    assert p is not None
+    assert p.category == "Shirts"
 
 
 def test_sold_out_and_one_size(mjbale):
     p = from_shopify(mjbale, raw("tie", "Silk Tie", 59, sizes=("One Size",), available=False))
-    assert p.sizes == [] and not p.in_stock
+    assert p.sizes == []
+    assert not p.in_stock
 
 
 def test_shop_overrides(mjbale):
     p = from_shopify(mjbale, raw("ruvolo", "Ruvolo Jacket", 299, 899, ptype="Jackets"))
     assert p.category == "Tailoring"
     other = from_shopify(BY_KEY["gazman"], raw("j", "Rain Jacket", 99, ptype="Jackets", vendor="GAZMAN"))
-    assert other.category == "Outerwear" and other.brand == "Gazman"
+    assert other.category == "Outerwear"
+    assert other.brand == "Gazman"
 
 
 def test_dress_boots_are_shoes_not_dresses(mjbale):
     boot = from_shopify(mjbale, raw("boot", "Talan Chelsea Boot", 169, ptype="Dress Boots"))
-    assert boot is not None and boot.category == "Shoes"
+    assert boot is not None
+    assert boot.category == "Shoes"

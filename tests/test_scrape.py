@@ -52,7 +52,8 @@ def test_parse_iconic_reads_prices_sizes_links_and_skips_womens():
         ("WO1", "Midi Dress", "female", "Clothing/Dresses", "50.00", "90.00"),
     )
     [item] = parse_iconic(page)
-    assert item["id"] == "LE1" and item["brand"] == "Levi s"
+    assert item["id"] == "LE1"
+    assert item["brand"] == "Levi s"
     assert (item["price"], item["was"]) == (79.95, 109.95)
     assert item["sizes"] == ["M", "W32/L32"]
     assert item["url"] == "https://www.theiconic.com.au/le1-1.html"
@@ -66,7 +67,8 @@ def test_parse_iconic_without_data_layer_is_empty():
 def test_parse_davidjones_reads_sale_and_full_price_cards():
     page = dj_card("111", "Oxford Shirt", "89.00", "139.00") + dj_card("222", "Slim Chino", "149.00", more=True)
     shirt, chino = parse_davidjones(page)
-    assert shirt["id"] == "111" and shirt["brand"] == "Gant"
+    assert shirt["id"] == "111"
+    assert shirt["brand"] == "Gant"
     assert (shirt["price"], shirt["was"]) == (89.0, 139.0)
     assert shirt["sizes"] == ["S", "M"]
     assert shirt["url"] == "https://www.davidjones.com/product/brand-oxford-shirt-111"
@@ -86,7 +88,9 @@ def test_from_listing_categorises_and_skips():
         "was": 139.0,
     }
     shirt = from_listing(DJ, {**base, "title": "Oxford Shirt"})
-    assert shirt.id == "davidjones:1" and shirt.category == "Shirts" and shirt.discount_pct == 36
+    assert shirt.id == "davidjones:1"
+    assert shirt.category == "Shirts"
+    assert shirt.discount_pct == 36
     assert shirt.fabric == "unknown"
     assert from_listing(DJ, {**base, "title": "Cotton Trunks 3 Pack"}) is None
     assert from_listing(DJ, {**base, "title": "Women's Oxford Shirt"}) is None

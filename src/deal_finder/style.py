@@ -17,7 +17,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from functools import lru_cache
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -228,7 +228,7 @@ def occasions_for(category: str, level: int, aesthetics: list[str]) -> list[str]
 
 
 @lru_cache(maxsize=60_000)
-def rule_style(category: str, title: str, colour: str, composition: str, store: str, fabric: str) -> dict:
+def rule_style(category: str, title: str, colour: str, composition: str, store: str, fabric: str) -> dict:  # noqa: PLR0913, PLR0917
     """Labels from the product's own details. Free and instant."""
     text = f"{title} {colour} {composition}"
     level = formality(category, title)
@@ -362,25 +362,25 @@ def _ask(products: list[dict]) -> list[Label]:
         ],
         tool_choice={"type": "tool", "name": "label_products"},
     )
-    block = next((b for b in response.content if getattr(b, "type", "") == "tool_use"), None)
+    block: Any = next((b for b in response.content if getattr(b, "type", "") == "tool_use"), None)
     if not block:
         return []
     out = []
     for item in (block.input or {}).get("items", []):
         # Keep the words we know; a made-up one ("casual") should not sink the batch.
-        item = {
+        known = {
             **item,
             "aesthetics": [a for a in item.get("aesthetics") or [] if a in AESTHETICS],
             "occasions": [o for o in item.get("occasions") or [] if o in OCCASIONS],
         }
         try:
-            out.append(Label.model_validate(item))
+            out.append(Label.model_validate(known))
         except ValueError:
             continue
     return out
 
 
-def label_new(db: DB, store: str | None = None, budget_s: float = 60, workers: int = 4) -> dict:
+def label_new(db: DB, store: str | None = None, budget_s: float = 60, workers: int = 4) -> dict:  # noqa: C901
     """Label products the model has not seen yet, within the daily cap and a time budget."""
     if not available():
         return {"labelled": 0, "skipped": "no OPENROUTER_API_KEY"}

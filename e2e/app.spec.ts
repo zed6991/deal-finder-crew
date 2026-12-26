@@ -1,0 +1,59 @@
+import { expect, test } from "@playwright/test";
+
+// One server serves the whole file, so the refresh test, which changes a
+// price, runs last.
+
+test("deals lead with the best one and can be searched", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Deals", level: 1 })).toBeVisible();
+  await expect(page.locator("#view")).toContainText("Today’s best deal", { ignoreCase: true });
+  await page.getByPlaceholder(/^Search brands/).fill("chino");
+  await expect(page.getByRole("button", { name: /Cuba Stone Chino Pant/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Bowral White Linen Shirt/ })).toHaveCount(0);
+});
+
+test("a saved item appears in Saved and can be removed", async ({ page }) => {
+  await page.goto("/");
+  const card = page.getByRole("button", { name: /Bowral White Linen Shirt/ }).first();
+  await card.getByRole("button", { name: "Save" }).click();
+  await expect(page.locator("#toast")).toContainText("Saved");
+
+  await page.goto("/#/saved");
+  const saved = page.getByRole("button", { name: /Bowral White Linen Shirt/ }).first();
+  await expect(saved).toBeVisible();
+  await saved.getByRole("button", { name: "Remove from Saved" }).click();
+  await expect(page.locator("#toast")).toContainText("Removed from Saved");
+  await page.reload();
+  await expect(page.getByText("Nothing saved yet")).toBeVisible();
+});
+
+test("an outfit is built within the budget, without a paid call", async ({ page }) => {
+  await page.goto("/#/outfit");
+  await page.getByRole("textbox").first().fill("white shirt, chinos and loafers");
+  await page.getByRole("button", { name: /build/i }).click();
+  await expect(page.getByText("Bowral White Linen Shirt").first()).toBeVisible();
+  await expect(page.getByText("Cuba Stone Chino Pant").first()).toBeVisible();
+  await expect(page.getByText("Hume Leather Loafer").first()).toBeVisible();
+});
+
+test("every page opens on a phone", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const tabs = page.locator(".tabbar");
+  for (const name of ["For You", "Outfit", "Insights", "Saved", "Stores", "Deals"]) {
+    await tabs.getByRole("link", { name }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(tabs.locator(".active")).toHaveText(name);
+  }
+  expect(errors).toEqual([]);
+});
+
+test("refreshing picks up a price drop", async ({ page }) => {
+  await page.goto("/");
+  const suit = page.locator("article").filter({ hasText: "Kingston Navy Wool Suit" }).first();
+  await expect(suit).toContainText("$600");
+  await page.getByRole("button", { name: "Refresh deals" }).first().click();
+  await expect(suit).toContainText("$500");
+});

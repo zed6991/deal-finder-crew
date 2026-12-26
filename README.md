@@ -213,15 +213,29 @@ src/deal_finder/
 Data lives in `data/deals.db` locally, or in Postgres when `DATABASE_URL` is
 set (as on Vercel). Delete the file to start afresh.
 
-## Tests
+## Working on it
+
+You also need Node 22.22 or later (26 recommended), for the checks only; the app itself has no build step.
+
+```bash
+uv sync
+npm install        # also installs the pre-commit hook and Playwright's browser
+npm run dev        # the app on http://127.0.0.1:8000, reloading as you edit
+npm run check      # every check: lint, format, types, unit tests, end-to-end tests
+```
+
+`docs/` holds the spec, tech stack, code standards, process, brand and status;
+start with [docs/STATUS.md](docs/STATUS.md).
 
 ```bash
 uv run pytest
 TEST_DATABASE_URL=postgresql://localhost/test uv run pytest   # also run every database test on Postgres
 ```
 
-The tests cover categories, fabric rules, menswear filtering, price tracking,
-scoring, sizes, search, style labels and their daily cap, outfits and how
-looks vary and avoid clashes, the Claude calls (with fake clients), paid
-search limits, sign-in and the API. None of them use the network. GitHub
-runs them on SQLite and Postgres for every push (`.github/workflows/tests.yml`).
+The unit tests cover categories, fabric rules, menswear filtering, price
+tracking, scoring, sizes, search, style labels and their daily cap, outfits and
+how looks vary and avoid clashes, the Claude calls (with fake clients), paid
+search limits, sign-in and the API. The end-to-end tests drive the real pages
+against made-up shops. None of them use the network. GitHub runs everything
+for every push, with the database tests on SQLite and Postgres
+(`.github/workflows/tests.yml`).

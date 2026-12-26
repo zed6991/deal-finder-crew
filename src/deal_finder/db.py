@@ -6,6 +6,7 @@ which is how the hosted version keeps its data between requests.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import sqlite3
@@ -13,11 +14,12 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 from deal_finder.normalize import Product
 
 ON_VERCEL = bool(os.environ.get("VERCEL"))
-DEFAULT_PATH = Path(os.environ.get("DEAL_FINDER_DB", "/tmp/deals.db" if ON_VERCEL else "data/deals.db"))
+DEFAULT_PATH = Path(os.environ.get("DEAL_FINDER_DB", "/tmp/deals.db" if ON_VERCEL else "data/deals.db"))  # noqa: S108 - the only writable folder on Vercel
 
 
 def database_url() -> str | None:
@@ -96,7 +98,7 @@ def _upsert(table: str, cols: list[str], key: str) -> str:
     """INSERT ... ON CONFLICT DO UPDATE: the same SQL works in SQLite and Postgres."""
     sets = ", ".join(f"{c} = excluded.{c}" for c in cols if c != key)
     return (
-        f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))}) "
+        f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))}) "  # noqa: S608
         f"ON CONFLICT ({key}) DO UPDATE SET {sets}"
     )
 
@@ -105,6 +107,7 @@ class DB:
     def __init__(self, path: Path | str | None = None, url: str | None = None) -> None:
         self.url = url if url is not None else (None if path else database_url())
         self.lock = threading.RLock()
+        self.conn: Any  # sqlite3 or psycopg: both take the same calls here
         self._catalogue: tuple[str, list[dict]] | None = None
         if self.url:
             self.kind = "postgres"
@@ -131,7 +134,8 @@ class DB:
         from psycopg.rows import dict_row
 
         # prepare_threshold=None keeps it working through poolers such as PgBouncer.
-        self.conn = psycopg.connect(self.url, row_factory=dict_row, prepare_threshold=None, connect_timeout=10)
+        connect: Any = psycopg.connect  # its types reject dict_row
+        self.conn = connect(self.url, row_factory=dict_row, prepare_threshold=None, connect_timeout=10)
         with self.conn.transaction():
             for stmt in filter(str.strip, SCHEMA.split(";")):
                 self.conn.execute(stmt)
@@ -159,10 +163,8 @@ class DB:
             try:
                 return run()
             except psycopg.OperationalError:
-                try:
+                with contextlib.suppress(Exception):
                     self.conn.close()
-                except Exception:
-                    pass
                 self._connect_pg()
                 return run()
 
@@ -204,7 +206,8 @@ class DB:
         """Upsert one store's catalogue, writing only what changed."""
         at = at or now()
         old = {
-            r["id"]: r for r in self.query(f"SELECT {', '.join(PRODUCT_COLS)} FROM products WHERE store = ?", (store,))
+            r["id"]: r
+            for r in self.query(f"SELECT {', '.join(PRODUCT_COLS)} FROM products WHERE store = ?", (store,))  # noqa: S608
         }
         rows, prices, seen = [], [], set()
         added = changed = 0
@@ -349,11 +352,11 @@ class DB:
 
     # ── Settings and cache ────────────────────────────────────
 
-    def get(self, key: str, default=None, max_age: timedelta | None = None):
+    def get(self, key: str, default: Any = None, max_age: timedelta | None = None) -> Any:
         rows = self.query("SELECT value, at FROM kv WHERE key = ?", (key,))
         if not rows:
             return default
-        if max_age and datetime.now(timezone.utc) - parse_time(rows[0]["at"]) > max_age:
+        if max_age and datetime.now(timezone.utc) - datetime.fromisoformat(rows[0]["at"]) > max_age:
             return default
         return json.loads(rows[0]["value"])
 
