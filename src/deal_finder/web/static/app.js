@@ -7,6 +7,7 @@ import { activePills, brandList, clearFilters, filterPanel, queryString, savedFi
 import { foryouView } from "./foryou.js";
 import { insightsView } from "./insights.js";
 import { photoGroup } from "./photo.js";
+import { refreshShops, slowestFirst } from "./refresh.js";
 import { lookRows, themeNote, unknownTheme } from "./themes.js";
 import { wardrobeView } from "./wardrobe.js";
 import {
@@ -21,43 +22,35 @@ const view = $("#view");
 let status = { stores: [], categories: [], settings: { sizes: {} }, size_groups: {}, aesthetics: {}, occasions: {}, themes: {} };
 let poll = null;
 
-// Each shop refreshes in its own request, so every request stays well inside
-// a hosted function's time limit. Several shops run at once (each shop's own
-// pages are still read one at a time), biggest first, so the slowest shop
-// starts early instead of finishing last.
-const PARALLEL_SHOPS = 4;
 const updater = { running: false, done: 0, total: 0, current: new Set() };
 const isSyncing = () => status.syncing || updater.running;
 
 async function updateShops(keys, { rerender = false } = {}) {
   if (updater.running || !keys.length) return null;
-  const size = (k) => status.stores.find((s) => s.key === k)?.products || 0;
-  const queue = [...keys].sort((a, b) => size(b) - size(a));
-  Object.assign(updater, { running: true, done: 0, total: queue.length, current: new Set() });
-  let failed = 0;
-  const redraw = () => {
-    drawRefreshControls();
-    if (location.hash.startsWith("#/stores")) storesView();
-  };
-  async function worker() {
-    for (let key = queue.shift(); key; key = queue.shift()) {
-      updater.current.add(key);
-      redraw();
-      try {
-        const r = await api(`/sync/${encodeURIComponent(key)}`, { method: "POST" });
-        if (r?.error) failed++;
-      } catch { failed++; /* shown in Stores */ }
-      updater.current.delete(key);
-      updater.done++;
-      redraw();
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(PARALLEL_SHOPS, queue.length) }, worker));
+  Object.assign(updater, { running: true, done: 0, total: keys.length, current: new Set() });
+  const failed = await refreshShops(slowestFirst(keys, status.stores), {
+    // On your own machine a browser opens six connections at most; leave one for the page.
+    parallel: status.hosted ? 8 : 5,
+    updater,
+    onchange: () => {
+      drawRefreshControls();
+      if (location.hash.startsWith("#/stores")) storesView();
+    },
+  });
   Object.assign(updater, { running: false, current: new Set() });
   const wasEmpty = status.empty;
   await refreshStatus();
   if (rerender || wasEmpty || location.hash.startsWith("#/stores")) route();
+  labelNew();
   return { failed, total: keys.length };
+}
+
+// Labelling is a bonus, so it follows the refresh and nobody waits for it.
+async function labelNew() {
+  if (!status.labels?.ai) return;
+  try {
+    while (!updater.running && (await api("/label", { method: "POST" })).labelled > 0);
+  } catch { /* the free rules cover anything left */ }
 }
 
 async function refreshAll() {
@@ -768,7 +761,7 @@ function storesView() {
           ? `${status.labels.labelled.toLocaleString()} of ${status.labels.total.toLocaleString()} items labelled by ${status.labels.model} · ${status.labels.used_today.toLocaleString()} of ${status.labels.cap.toLocaleString()} today`
           : "Free rules label every item. Add OPENROUTER_API_KEY for sharper labels." })),
         el("span", { class: "value", text: status.labels?.ai ? "Paid" : "Free" }))),
-    status.labels?.ai && el("p", { class: "group-footer", text: "New items are labelled once as shops update, about US$0.0001 each, capped per day. Anything not yet labelled uses the free rules." }),
+    status.labels?.ai && el("p", { class: "group-footer", text: "New items are labelled once, after shops update, about US$0.0001 each, capped per day. Anything not yet labelled uses the free rules." }),
     status.signed_in && el("div", { class: "group", style: "margin-top:28px" },
       el("button", { class: "row row-btn danger",
         onclick: async () => { await api("/logout", { method: "POST" }); location.href = "/login"; } }, "Sign Out")),

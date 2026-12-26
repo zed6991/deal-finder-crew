@@ -15,6 +15,7 @@
 
 ## Where things live
 
+- Refreshing is `sync.py` and `web/static/refresh.js`. Shopify often answers Vercel's shared address with 429, so the hosted app gives the page the shop's feed address; the page reads it, `/api/sync/{shop}/page` tidies each page and `/api/sync/{shop}/save` stores the whole shop at once. A page of a feed must stay under Vercel's 4.5 MB request limit, so `slim` sends only what `from_shopify` reads: keep the two in step.
 - Category, gender and skip rules are in `normalize.py`. Rule order matters; add a test in `tests/test_normalize.py` for any new case.
 - THE ICONIC and David Jones are read from their men's sale listing pages (`scrape.py`, store kind `listing`). The parsers depend on each site's markup; when one breaks, the shop syncs 0 items and shows red in Stores: refresh the markup copies in `tests/test_scrape.py` and fix the parser. Match on structure and screen-reader text, not class names.
 - One product's own page is read in `details.py`: Shopify's `.js`, or the structured data (`ld+json`) at THE ICONIC and David Jones.

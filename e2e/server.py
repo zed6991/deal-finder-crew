@@ -36,7 +36,7 @@ CATALOGUE = {
         ("Bowral White Linen Shirt", "Shirts", 60, 150, "100% linen"),
         ("Hume Leather Loafer", "Shoes", 150, 300, "100% leather"),
     ],
-    "industrie": [
+    "gazman": [
         ("Cuba Stone Chino Pant", "Pants", 45, 90, "98% cotton 2% elastane"),
         ("Marley Merino Knit Jumper", "Knitwear", 80, None, "100% merino wool"),
     ],

@@ -21,7 +21,7 @@ unless you turn them on.
 | Free: full catalogue, every price change | Tier |
 |---|---|
 | M.J. Bale, P. Johnson, Harrolds, Aquila, Venroy, Bassike, Calibre | Premium |
-| Peter Jackson, Industrie, Academy Brand, Jac+Jack, Oxford, Gazman | Mid |
+| Peter Jackson, Academy Brand, Jac+Jack, Oxford, Gazman | Mid |
 
 These shops run on Shopify, which publishes each catalogue with sale and full
 prices. Deal Finder keeps only menswear, and skips gift cards, socks,
@@ -30,7 +30,7 @@ underwear, eyewear and shoe care.
 THE ICONIC and David Jones have no such feed, so Deal Finder reads their men's
 sale listings instead (`src/deal_finder/scrape.py`): every shoe on sale at
 both, plus part of their clothing sales, best sellers first (about 2,600 items
-from THE ICONIC and 3,500 from David Jones, up to three minutes each). Listings show
+from THE ICONIC and 3,500 from David Jones, about a minute and a half at most). Listings show
 no colour or fabric, and David Jones shows only some sizes. **Stores → Read
 Details** opens each item's own page to fill those in, best deals first. A shop redesign can break this; the Stores page then shows
 that shop in red.
@@ -116,7 +116,7 @@ uv run deal_finder
 ```
 
 Open <http://127.0.0.1:8000> and tap **Refresh Deals** to download every
-catalogue, which takes a few minutes (David Jones is the slowest; most shops take seconds). Shops only update when you tap it
+catalogue, which takes about a minute and a half (David Jones is the slowest; most shops take seconds). Shops only update when you tap it
 on any page; nothing refreshes on a schedule.
 
 Keys are optional. Copy `.env.example` to `.env` to add them:
@@ -153,7 +153,9 @@ Vercel's free Hobby plan and Neon's free Postgres plan.
 4. **Redeploy** (Deployments → ⋯ → Redeploy) so the variables take effect.
 
 Open the site, sign in and tap **Refresh Deals**. It downloads every catalogue,
-four shops at a time, in about three minutes; you can browse as each shop arrives.
+eight shops at a time, in about a minute and a half; you can browse as each shop
+arrives. Shops sometimes refuse Vercel, because its address is shared with thousands
+of other sites. Your browser then reads that shop's public feed itself, at the same pace.
 Prices only update when you tap it again: there is no scheduled refresh.
 
 To try hosted mode locally: `VERCEL=1 APP_PASSWORD=… DATABASE_URL=postgresql://… uv run uvicorn app:app`.
@@ -163,7 +165,7 @@ To try hosted mode locally: `VERCEL=1 APP_PASSWORD=… DATABASE_URL=postgresql:/
 * **Deals**: leads with the day's single best deal, then everything else,
   loading more as you scroll. Each item appears once, with its other colours
   on sale listed on the card and shown as swatches in its details.
-  **Refresh Deals** checks every shop for new prices, four shops at a time.
+  **Refresh Deals** checks every shop for new prices, several at a time.
   Search (press `/` to jump to it) and sort stay pinned while you scroll.
   Filters sit beside the grid, or behind **Filters** on a phone: category, your
   sizes, price, discount, colour, brand and tier, shop, fabric, look and

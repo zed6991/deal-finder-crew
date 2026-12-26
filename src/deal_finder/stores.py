@@ -39,7 +39,6 @@ STORES: list[Store] = [
     Store("bassike", "Bassike", "www.bassike.com", "premium", "mixed"),
     Store("calibre", "Calibre", "www.calibre.com.au", "premium"),
     Store("peterjackson", "Peter Jackson", "www.peterjacksons.com", "mid"),
-    Store("industrie", "Industrie", "www.industrie.com.au", "mid"),
     Store("academy", "Academy Brand", "www.academybrand.com", "mid", "mixed"),
     Store("jacjack", "Jac+Jack", "www.jacandjack.com", "mid", "mixed"),
     Store("oxford", "Oxford", "www.oxfordshop.com.au", "mid", "mixed"),
@@ -53,7 +52,6 @@ STORES: list[Store] = [
     Store("kathmandu", "Kathmandu", "www.kathmandu.com.au", "mid", "mixed"),
     Store("findyourfeet", "Find Your Feet", "www.findyourfeet.com.au", "mid", "mixed"),
     Store("universalstore", "Universal Store", "www.universalstore.com", "mid", "mixed"),
-    Store("generalpants", "General Pants", "www.generalpants.com", "mid", "mixed"),
     Store("upthere", "Up There", "uptherestore.com", "premium", "mixed"),
     Store("highsandlows", "Highs and Lows", "www.highsandlows.net.au", "premium", "mixed"),
     # No /products.json: their men's sale listings are read instead.
