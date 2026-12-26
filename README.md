@@ -55,7 +55,8 @@ Each item gets a score out of 100:
 
 Gazman and Oxford mark most of their range down all the time, so their "was"
 discounts count at half and carry a **Store-wide sale** badge. You can hide
-them in Filters. **Just dropped** means the price fell since an earlier check.
+them in Filters. THE ICONIC and David Jones count in full: only their sale
+pages are read, so how much of the shop is on sale isn't known. **Just dropped** means the price fell since an earlier check.
 
 ## Find your style
 
