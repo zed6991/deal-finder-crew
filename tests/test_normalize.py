@@ -26,6 +26,12 @@ from .conftest import raw
         ("Morris Knit Scarf", "Accessories"),
         ("Cashmere Ribbed Beanie", "Accessories"),
         ("Lapel Pin", None),
+        ("Half Zip Script Sweatshirt", "Sweats"),
+        ("Tipped Crew Neck Sweatshirt", "Sweats"),
+        ("Logo T Shirt", "T-shirts"),
+        ("Linen Overshirt", "Shirts"),
+        ("Stretch Cotton Chino Shorts", "Shorts"),
+        ("Stretch Cotton Chino", "Trousers"),
     ],
 )
 def test_category_of(text, category):

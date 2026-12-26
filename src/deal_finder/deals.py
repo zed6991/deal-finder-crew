@@ -61,7 +61,13 @@ class Filters:
 
 
 def sale_shares(db: DB) -> dict[str, float]:
-    return {k: (r["on_sale"] or 0) / r["count"] for k, r in db.syncs().items() if r["count"]}
+    """How much of each shop is marked down. Shops we read only the sale pages of
+    are left out: nearly everything we see there is on sale, whatever the shop does."""
+    return {
+        k: (r["on_sale"] or 0) / r["count"]
+        for k, r in db.syncs().items()
+        if r["count"] and k in BY_KEY and BY_KEY[k].kind != "listing"
+    }
 
 
 def size_matches(wanted: str, available: list[str]) -> bool:

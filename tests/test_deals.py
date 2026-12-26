@@ -1,8 +1,9 @@
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from deal_finder.deals import Filters, family, mix_stores, score_row, search, size_matches
+from deal_finder.deals import Filters, family, mix_stores, sale_shares, score_row, search, size_matches
 from deal_finder.normalize import from_shopify
 from deal_finder.stores import BY_KEY
 
@@ -156,3 +157,16 @@ def test_family_ignores_a_trailing_colour():
     assert family({"store": "a", "title": "Navy Blazer", "colour": "Navy"}) != family(
         {"store": "b", "title": "Navy Blazer", "colour": "Navy"}
     )
+
+
+def test_shops_read_from_sale_pages_are_not_called_storewide(db):
+    def item(key):
+        return replace(from_shopify(BY_KEY["mjbale"], raw("a", "Wool Suit", 100, 500)), id=f"{key}:a", store=key)
+
+    for key in ("davidjones", "gazman"):
+        db.record(key, [item(key)])
+    shares = sale_shares(db)
+    listing, shopify = (score_row(db.product(f"{key}:a"), shares) for key in ("davidjones", "gazman"))
+    assert "Store-wide sale" not in listing["badges"]
+    assert "Store-wide sale" in shopify["badges"]
+    assert listing["score"] > shopify["score"]

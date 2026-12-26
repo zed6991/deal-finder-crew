@@ -10,7 +10,7 @@ Everything in `docs/SPEC.md` is built.
 
 ## Known gaps
 
-- David Jones returned no menswear when synced on 26 December 2026. Not yet investigated.
+- David Jones is read in part: all its shoes and the best sellers of each clothing section, to stay inside Vercel's time limit.
 - `main.py`, the command line, has no tests.
 - `create_app`, `search`, `build_outfit` and `app.js` are over the complexity limits (see `docs/PROCESS.md`).
 

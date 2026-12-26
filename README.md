@@ -29,8 +29,8 @@ underwear, eyewear and shoe care.
 
 THE ICONIC and David Jones have no such feed, so Deal Finder reads their men's
 sale listings instead (`src/deal_finder/scrape.py`): every shoe on sale at
-both, plus the first pages of their clothing sales (about 2,600 items from
-THE ICONIC and 1,500 from David Jones, a couple of minutes each). Listings show
+both, plus part of their clothing sales, best sellers first (about 2,600 items
+from THE ICONIC and 3,500 from David Jones, up to three minutes each). Listings show
 no fabric, and David Jones shows only some sizes, so those items count as
 "size not stated". A shop redesign can break this; the Stores page then shows
 that shop in red.
@@ -55,7 +55,8 @@ Each item gets a score out of 100:
 
 Gazman and Oxford mark most of their range down all the time, so their "was"
 discounts count at half and carry a **Store-wide sale** badge. You can hide
-them in Filters. **Just dropped** means the price fell since an earlier check.
+them in Filters. THE ICONIC and David Jones count in full: only their sale
+pages are read, so how much of the shop is on sale isn't known. **Just dropped** means the price fell since an earlier check.
 
 ## Find your style
 
@@ -96,7 +97,7 @@ uv run deal_finder
 ```
 
 Open <http://127.0.0.1:8000> and tap **Refresh Deals** to download every
-catalogue, which takes under a minute. Shops only update when you tap it
+catalogue, which takes about three minutes (David Jones is the slowest; most shops take seconds). Shops only update when you tap it
 (or **Stores → Update Now**); nothing refreshes on a schedule.
 
 Keys are optional. Copy `.env.example` to `.env` to add them:
@@ -132,7 +133,7 @@ Vercel's free Hobby plan and Neon's free Postgres plan.
 4. **Redeploy** (Deployments → ⋯ → Redeploy) so the variables take effect.
 
 Open the site, sign in and tap **Refresh Deals**. It downloads every catalogue,
-four shops at a time, in about a minute; you can browse as each shop arrives.
+four shops at a time, in about three minutes; you can browse as each shop arrives.
 Prices only update when you tap it again: there is no scheduled refresh.
 
 To try hosted mode locally: `VERCEL=1 APP_PASSWORD=… DATABASE_URL=postgresql://… uv run uvicorn app:app`.

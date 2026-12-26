@@ -30,17 +30,17 @@ CATEGORIES = [
 # stays a shirt because shoes need a shoe word.
 _RULES: list[tuple[str, str]] = [
     ("Swim", r"swim|boardshort|board short"),
-    ("T-shirts", r"t-?shirt|\btee\b|\btees\b|\btank\b|singlet"),
+    ("T-shirts", r"\bt[- ]?shirt|\btee\b|\btees\b|\btank\b|singlet"),
     ("Polos", r"\bpolo"),
-    ("Trousers", r"suit pant|suit trouser|dress pant|trouser|chino|\bpants?\b|slack"),
+    ("Trousers", r"suit pant|suit trouser|dress pant|trouser|chino(?!s? shorts?\b)|\bpants?\b|slack"),
     ("Jeans", r"\bjeans?\b|denim pant"),
     ("Shorts", r"\bshorts?\b"),
     ("Suits", r"\bsuits?\b(?! jacket)|tuxedo|dinner suit"),
     ("Tailoring", r"blazer|sport ?coat|sports? jacket|suit jacket|waistcoat|\bvest\b"),
     ("Shoes", r"shoe|boot|loafer|sneaker|trainer|derby|brogue|chukka|\bmonk\b|slipper|sandal|espadrille"),
-    ("Shirts", r"shirt|overshirt"),
+    ("Shirts", r"(?<!sweat)shirt"),
     ("Accessories", r"\bscarf\b|\bscarves\b|beanie|\bgloves?\b"),  # before knitwear: "Knit Scarf"
-    ("Knitwear", r"knit|sweater|jumper|cardigan|crew ?neck|quarter zip|1/4 zip|merino|cashmere"),
+    ("Knitwear", r"knit|sweater|jumper|cardigan|crew ?neck(?!.*sweatshirt)|quarter zip|1/4 zip|merino|cashmere"),
     ("Sweats", r"hood|sweat|fleece|track ?top"),
     ("Outerwear", r"jacket|coat|parka|bomber|gilet|puffer|trench|overcoat|anorak"),
     (
@@ -52,7 +52,7 @@ _RULES_RE = [(c, re.compile(p, re.I)) for c, p in _RULES]
 
 # Things that are not clothes worth hunting, or not for men.
 _SKIP = re.compile(
-    r"gift ?card|underwear|\bbriefs?\b|\btrunks?\b|\bsocks?\b|sleepwear|pyjama|"
+    r"gift ?card|underwear|(?<!swim )\bbriefs?\b|(?<!swim )\btrunks?\b|\bsocks?\b|sleepwear|pyjama|"
     r"fragrance|candle|\bhome\b|kids|junior|optical|sunglass|\bsun\b|eyewear|"
     r"dress(?:es)?\b(?! (?:shirt|shoe|boot|pant|trouser))|\bskirt|\bbra\b|bikini|"
     r"alteration|voucher|sample|\bdonation|shipping protection|insurance|"
@@ -166,6 +166,8 @@ def fabric_verdict(composition: str | None) -> str:  # noqa: PLR0911
     return "unknown"
 
 
+# "Polo Wool Twill Blazer": Ralph Lauren's label, not a polo. "Knitted Polo" and "Polo Shirt" are.
+_POLO_LABEL = re.compile(r"\bpolo\b(?! shirt|\s*$)", re.I)
 _SLEEVE = re.compile(r"\b(short|long)[- ]?(sleeved?|slv)\b|\b[sl]/s\b", re.I)
 ONE_SIZE = re.compile(r"^(all|one size|os|o/s|default title|osfa|n/?a)$", re.I)
 
@@ -304,7 +306,10 @@ def from_listing(store: Store, raw: dict) -> Product | None:
         return None
     if _WOMENS.search(title) and not _MENS.search(title):
         return None
-    category = category_of(title, hint)
+    in_polos = not hint or "polo" in hint.lower()
+    category = category_of(title if in_polos else _POLO_LABEL.sub(" ", title), hint)
+    if category == "Outerwear" and hint == "suit" and "jacket" in title.lower():
+        category = "Tailoring"
     if not category:
         return None
     was = _money(raw.get("was"))
