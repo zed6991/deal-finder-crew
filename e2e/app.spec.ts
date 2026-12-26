@@ -238,3 +238,22 @@ test("refreshing picks up a price drop", async ({ page }) => {
   await page.getByRole("button", { name: "Refresh deals" }).first().click();
   await expect(suit).toContainText("$500");
 });
+
+test("a shop that refuses the hosted app is read by the page instead", async ({ page }) => {
+  const feed = "https://shop.example/products.json";
+  await page.route(/\/api\/sync\/[a-z]+$/, async (route) => {
+    const refused = route.request().url().endsWith("/gazman");
+    await route.fulfill({ json: refused ? { error: "limiting requests", feed } : {} });
+  });
+  await page.route(`${feed}*`, async (route) => {
+    const variants = [{ option1: "M", price: "70", compare_at_price: "140", available: true }];
+    const shirt = { handle: "tilba", title: "Tilba Linen Shirt", product_type: "Shirts", options: [{ name: "Size" }] };
+    await route.fulfill({
+      headers: { "access-control-allow-origin": "*" },
+      json: { products: [{ ...shirt, tags: [], variants, images: [] }] },
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Refresh deals" }).first().click();
+  await expect(page.locator("article").filter({ hasText: "Tilba Linen Shirt" })).toContainText("$70");
+});

@@ -178,7 +178,7 @@ def _get(http: requests.Session, url: str, page: int) -> requests.Response:
     return http.get(url, params={"page": page} if page > 1 else None, headers=HEADERS, timeout=30)
 
 
-def fetch_listing(store: Store, session: requests.Session | None = None, pause: float = 1.0) -> list[dict]:
+def fetch_listing(store: Store, session: requests.Session | None = None, pause: float = 0.5) -> list[dict]:
     """Read a shop's sale listings, each until a page adds nothing or its cap is hit.
 
     At most one request every `pause` seconds.

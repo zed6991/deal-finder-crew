@@ -16,9 +16,9 @@ from pydantic import BaseModel, Field, model_validator
 from deal_finder import analytics, auth, brands, details, extra, foryou, photo, style, stylist, themes, wardrobe
 from deal_finder.db import DB, ON_VERCEL
 from deal_finder.deals import COLOUR_WORDS, SIZE_GROUPS, Filters, sale_shares, score_row, search
-from deal_finder.normalize import CATEGORIES
-from deal_finder.stores import BY_KEY, SEARCHED, STORES
-from deal_finder.sync import Syncer
+from deal_finder.normalize import CATEGORIES, Product
+from deal_finder.stores import BY_KEY, SEARCHED, STORES, Store
+from deal_finder.sync import LABEL_BUDGET, Syncer, normalise
 
 log = logging.getLogger(__name__)
 
@@ -67,6 +67,21 @@ class PhotoRequest(OutfitOptions):
     image: str = Field(max_length=4_200_000)  # base64 JPEG
 
 
+class ShopPage(BaseModel):
+    products: list[dict] = Field(max_length=250)
+
+
+class ShopRead(BaseModel):
+    products: list[Product]
+
+
+def feed_of(key: str) -> Store:
+    s = BY_KEY.get(key)
+    if s is None or s.kind == "search":
+        raise HTTPException(404, "No such shop")
+    return s
+
+
 class WardrobeRequest(BaseModel):
     budget: float = Field(gt=0, le=20_000)
     pieces: int = Field(8, ge=3, le=12)
@@ -100,6 +115,7 @@ class Login(BaseModel):
 def create_app(db: DB | None = None, syncer: Syncer | None = None, page_get: details.Get = details._get) -> FastAPI:  # noqa: C901, PLR0915
     db = db or DB()
     syncer = syncer or Syncer(db)
+    db.retire(list(BY_KEY))
     app = FastAPI(title="Deal Finder", docs_url=None if ON_VERCEL else "/api/docs", redoc_url=None)
     # Shops refresh only when you ask (Refresh Deals), never on a schedule.
 
@@ -214,10 +230,25 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None, page_get: det
     @app.post("/api/sync/{store}")
     def sync_store(store: str) -> dict:
         """Refresh one shop and wait for it. The page calls this shop by shop."""
-        s = BY_KEY.get(store)
-        if s is None or s.kind == "search":
-            raise HTTPException(404, "No such shop")
-        return syncer.sync_store(s)
+        return syncer.sync_store(feed_of(store))
+
+    @app.post("/api/sync/{store}/page")
+    def tidy_page(store: str, body: ShopPage) -> list[Product]:
+        """The menswear on one page of a shop's feed that the browser read."""
+        return normalise(feed_of(store), body.products)
+
+    @app.post("/api/sync/{store}/save")
+    def save_shop(store: str, body: ShopRead) -> dict:
+        """Store a whole shop that the browser read, page by page."""
+        s = feed_of(store)
+        if not body.products or any(p.store != s.key for p in body.products):
+            raise HTTPException(400, "Those are not this shop's items")
+        return syncer.save(s, body.products)
+
+    @app.post("/api/label")
+    def label() -> dict:
+        """Label some new items with the model, if a key is set. The page asks again until none are left."""
+        return style.label_new(db, budget_s=LABEL_BUDGET)
 
     # ── Deals ─────────────────────────────────────────────────
 

@@ -264,7 +264,7 @@ class DB:
                     continue  # unchanged: only last_seen moves, done in bulk below
             rows.append(tuple(new[c] for c in PRODUCT_COLS))
 
-        gone = [(pid,) for pid in old if pid not in seen]
+        gone = [(pid,) for pid, r in old.items() if r["active"] and pid not in seen]
         on_sale = sum(1 for p in products if p.was_price)
         self._write(
             [
@@ -326,6 +326,11 @@ class DB:
         """When each product's own page was last read."""
         where = f" WHERE product_id IN ({', '.join('?' * len(ids))})" if ids else ""
         return {r["product_id"]: r["at"] for r in self.query(f"SELECT product_id, at FROM checks{where}", ids or ())}  # noqa: S608
+
+    def retire(self, known: list[str]) -> None:
+        """Stop offering what came from shops no longer read. Reading a shop again brings it back."""
+        marks = ", ".join("?" * len(known))
+        self._write([(f"UPDATE products SET active = 0 WHERE active = 1 AND store NOT IN ({marks})", tuple(known))])  # noqa: S608
 
     def sync_failed(self, store: str, error: str) -> None:
         self._write(

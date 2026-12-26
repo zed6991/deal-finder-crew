@@ -11,7 +11,6 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
-from deal_finder import style
 from deal_finder.db import DB, ON_VERCEL
 from deal_finder.normalize import Product, from_listing, from_shopify
 from deal_finder.scrape import fetch_listing
@@ -26,16 +25,23 @@ HEADERS = {
 PAGE_SIZE = 250
 MAX_PAGES = 40
 STALE_AFTER = timedelta(hours=12)
-# Seconds of model labelling after each shop, when a key is set. Hosted, one
-# shop syncs per request under a 300 s limit; the rules cover anything left.
-LABEL_BUDGET = 30 if ON_VERCEL else 60
+LABEL_BUDGET = 30 if ON_VERCEL else 60  # seconds of model labelling at a time, when a key is set
+PATIENCE = 10  # seconds: asked to wait longer than this before the first page, give up at once
 
 
-def fetch_shopify(store: Store, session: requests.Session | None = None, pause: float = 1.0) -> list[dict]:
-    """Every product in a Shopify shop, one page of 250 at a time."""
+class ShopBusy(Exception):
+    """The shop is turning requests away for now."""
+
+
+def fetch_shopify(store: Store, session: requests.Session | None = None, pause: float = 0.5) -> list[dict]:
+    """Every product in a Shopify shop, one page of 250 at a time.
+
+    At most one request every `pause` seconds.
+    """
     http = session or requests.Session()
     products: list[dict] = []
     for page in range(1, MAX_PAGES + 1):
+        started = time.monotonic()
         for attempt in range(4):
             try:
                 resp = http.get(
@@ -52,14 +58,17 @@ def fetch_shopify(store: Store, session: requests.Session | None = None, pause: 
             if resp.status_code not in (429, 500, 502, 503, 504) or attempt == 3:
                 break
             # Shops throttle quick page runs; wait as asked, or back off.
-            wait = resp.headers.get("Retry-After", "")
-            time.sleep(float(wait) if wait.replace(".", "").isdigit() else 2 ** (attempt + 1))
+            asked = resp.headers.get("Retry-After", "")
+            wait = float(asked) if asked.replace(".", "").isdigit() else 2 ** (attempt + 1)
+            if page == 1 and wait > PATIENCE:
+                raise ShopBusy("the shop is limiting requests right now, so its last prices are kept")
+            time.sleep(wait)
         resp.raise_for_status()  # pyright: ignore[reportPossiblyUnboundVariable] - the loop always runs
         batch = resp.json().get("products", [])  # pyright: ignore[reportPossiblyUnboundVariable]
         products.extend(batch)
         if len(batch) < PAGE_SIZE:
             break
-        time.sleep(pause)  # be polite
+        time.sleep(max(0.0, pause - (time.monotonic() - started)))  # be polite
     return products
 
 
@@ -91,19 +100,23 @@ class Syncer:
             if s.key not in done or not done[s.key]["ok"] or datetime.fromisoformat(done[s.key]["at"]) < cutoff
         ]
 
+    def save(self, store: Store, products: list[Product]) -> dict:
+        if not products:
+            raise RuntimeError("no menswear found in the catalogue")
+        result = self.db.record(store.key, products)
+        log.info("%s: %s", store.name, result)
+        return result
+
     def sync_store(self, store: Store) -> dict:
         self.running.add(store.key)
         try:
             products = normalise(store, self.fetch(store))
-            if not products:
-                raise RuntimeError("no menswear found in the catalogue")
-            result = self.db.record(store.key, products)
-            try:
-                result["labelled"] = style.label_new(self.db, store.key, LABEL_BUDGET).get("labelled", 0)
-            except Exception as exc:  # labels are a bonus; the rules cover anything missed
-                log.warning("%s labelling failed: %s", store.name, exc)
-            log.info("%s: %s", store.name, result)
-            return result
+            return self.save(store, products)
+        except ShopBusy as exc:
+            log.warning("%s: %s", store.name, exc)
+            self.db.sync_failed(store.key, str(exc))
+            # Hosted, the address it refused is shared: the page can read the shop from the person's own.
+            return {"error": str(exc), **({"feed": f"{store.base_url}/products.json"} if ON_VERCEL else {})}
         except Exception as exc:  # one broken shop must not stop the rest
             log.warning("%s failed: %s", store.name, exc)
             self.db.sync_failed(store.key, f"{type(exc).__name__}: {exc}")

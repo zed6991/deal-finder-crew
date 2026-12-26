@@ -40,12 +40,15 @@ def serve(args) -> None:
 
 
 def sync(args) -> None:
+    from deal_finder import style
     from deal_finder.stores import BY_KEY, FEEDS
-    from deal_finder.sync import Syncer
+    from deal_finder.sync import LABEL_BUDGET, Syncer
 
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     stores = [BY_KEY[k] for k in args.stores] if args.stores else FEEDS
-    results = Syncer(_db()).sync(stores)
+    db = _db()
+    results = Syncer(db).sync(stores)
+    style.label_new(db, budget_s=LABEL_BUDGET)  # does nothing without a key
     failed = [k for k, r in results.items() if "error" in r]
     print(f"Synced {len(results) - len(failed)} of {len(results)} shops.")
     if failed:
