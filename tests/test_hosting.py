@@ -1,6 +1,5 @@
 """Sign-in and the serverless-friendly sync path."""
 
-
 import pytest
 from fastapi.testclient import TestClient
 
@@ -84,7 +83,9 @@ def test_tokens_expire_and_resist_tampering(monkeypatch):
 def test_catalogue_cache_refreshes_after_a_sync(db):
     first = db.catalogue()
     assert db.catalogue() is first  # served from memory
-    db.record("gazman", [from_shopify(BY_KEY["gazman"], raw("tee", "Linen Tee", 40, 80, ptype="T-Shirt", vendor="GAZMAN"))])
+    db.record(
+        "gazman", [from_shopify(BY_KEY["gazman"], raw("tee", "Linen Tee", 40, 80, ptype="T-Shirt", vendor="GAZMAN"))]
+    )
     assert len(db.catalogue()) == len(first) + 1
 
 

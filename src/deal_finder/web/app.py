@@ -116,25 +116,36 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None) -> FastAPI:
     @app.get("/api/status")
     def status() -> dict:
         syncs = db.syncs()
-        counts = {r["store"]: (r["n"], r["deals"]) for r in db.query(
-            "SELECT store, COUNT(*) n, COUNT(was_price) deals FROM products "
-            "WHERE active = 1 AND in_stock = 1 GROUP BY store")}
+        counts = {
+            r["store"]: (r["n"], r["deals"])
+            for r in db.query(
+                "SELECT store, COUNT(*) n, COUNT(was_price) deals FROM products "
+                "WHERE active = 1 AND in_stock = 1 GROUP BY store"
+            )
+        }
         shares = sale_shares(db)
         stale = {s.key for s in syncer.stale()}
         stores = []
         for s in STORES:
             sync = syncs.get(s.key)
             n, deals = counts.get(s.key, (0, 0))
-            stores.append({
-                "key": s.key, "name": s.name, "tier": s.tier, "kind": s.kind, "domain": s.domain,
-                "products": n, "on_sale": deals or 0,
-                "storewide": shares.get(s.key, 0) >= 0.6,
-                "synced_at": sync["at"] if sync else None,
-                "ok": bool(sync["ok"]) if sync else None,
-                "error": sync["error"] if sync else None,
-                "syncing": s.key in syncer.running,
-                "stale": s.key in stale,
-            })
+            stores.append(
+                {
+                    "key": s.key,
+                    "name": s.name,
+                    "tier": s.tier,
+                    "kind": s.kind,
+                    "domain": s.domain,
+                    "products": n,
+                    "on_sale": deals or 0,
+                    "storewide": shares.get(s.key, 0) >= 0.6,
+                    "synced_at": sync["at"] if sync else None,
+                    "ok": bool(sync["ok"]) if sync else None,
+                    "error": sync["error"] if sync else None,
+                    "syncing": s.key in syncer.running,
+                    "stale": s.key in stale,
+                }
+            )
         return {
             "stores": stores,
             "categories": CATEGORIES,
@@ -145,8 +156,11 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None) -> FastAPI:
             "aesthetics": style.AESTHETICS,
             "occasions": style.OCCASIONS,
             "labels": {
-                **style.counts(db), "ai": style.available(), "model": style.LABEL_MODEL,
-                "used_today": style.used_today(db), "cap": style.LABEL_CAP,
+                **style.counts(db),
+                "ai": style.available(),
+                "model": style.LABEL_MODEL,
+                "used_today": style.used_today(db),
+                "cap": style.LABEL_CAP,
             },
             "extra": extra.available(),
             "extra_used_today": extra.used_today(db),
@@ -187,10 +201,22 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None) -> FastAPI:
         offset: int = Query(0, ge=0),
     ) -> dict:
         f = Filters(
-            q=q[:100], categories=[c for c in category if c in CATEGORIES], stores=store,
-            min_discount=min_discount, min_price=min_price, max_price=max_price, fabric=fabric, my_sizes=my_sizes,
-            premium_only=premium_only, include_storewide=include_storewide, style=look, occasion=occasion,
-            sort=sort, group_colours=True, limit=limit, offset=offset,
+            q=q[:100],
+            categories=[c for c in category if c in CATEGORIES],
+            stores=store,
+            min_discount=min_discount,
+            min_price=min_price,
+            max_price=max_price,
+            fabric=fabric,
+            my_sizes=my_sizes,
+            premium_only=premium_only,
+            include_storewide=include_storewide,
+            style=look,
+            occasion=occasion,
+            sort=sort,
+            group_colours=True,
+            limit=limit,
+            offset=offset,
         )
         result = search(db, f, settings()["sizes"])
         saved = db.saved()
@@ -255,16 +281,21 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None) -> FastAPI:
 
     @app.post("/api/outfit")
     def outfit(body: OutfitRequest) -> dict:
-        plan = stylist.plan_for(body.brief, db, use_ai=body.use_ai,
-                                aesthetic=body.aesthetic or None, occasion=body.occasion or None)
+        plan = stylist.plan_for(
+            body.brief, db, use_ai=body.use_ai, aesthetic=body.aesthetic or None, occasion=body.occasion or None
+        )
         base = Filters(
-            stores=body.stores, fabric=body.fabric, my_sizes=body.my_sizes,
-            premium_only=body.premium_only, include_storewide=body.include_storewide,
+            stores=body.stores,
+            fabric=body.fabric,
+            my_sizes=body.my_sizes,
+            premium_only=body.premium_only,
+            include_storewide=body.include_storewide,
         )
         result = stylist.build_outfit(db, plan, body.budget, settings()["sizes"], base)
         saved = db.saved()
-        for d in [p for s in result["slots"] for p in (s["pick"], *s["alternates"])] + \
-                [p for look in result["looks"] for p in look["picks"]]:
+        for d in [p for s in result["slots"] for p in (s["pick"], *s["alternates"])] + [
+            p for look in result["looks"] for p in look["picks"]
+        ]:
             if d:
                 d["saved"] = d["id"] in saved
         return result
@@ -342,8 +373,14 @@ def create_app(db: DB | None = None, syncer: Syncer | None = None) -> FastAPI:
                     pieces.append({**score_row(row, shares), "active": bool(row["active"])})
             mark_saved(pieces)
             live = [d for d in pieces if d["in_stock"] and d["active"]]
-            out.append({**look, "pieces": pieces, "total": round(sum(d["price"] for d in live), 2),
-                        "gone": len(look["ids"]) - len(live)})
+            out.append(
+                {
+                    **look,
+                    "pieces": pieces,
+                    "total": round(sum(d["price"] for d in live), 2),
+                    "gone": len(look["ids"]) - len(live),
+                }
+            )
         return out
 
     @app.post("/api/foryou/saved")

@@ -57,9 +57,28 @@ CREATE TABLE IF NOT EXISTS styles (
 """
 
 PRODUCT_COLS = [
-    "id", "store", "brand", "title", "url", "image", "category", "colour", "composition",
-    "fabric", "sizes", "tags", "price", "was_price", "in_stock", "low_price", "high_price",
-    "prev_price", "price_changed_at", "first_seen", "last_seen", "active",
+    "id",
+    "store",
+    "brand",
+    "title",
+    "url",
+    "image",
+    "category",
+    "colour",
+    "composition",
+    "fabric",
+    "sizes",
+    "tags",
+    "price",
+    "was_price",
+    "in_stock",
+    "low_price",
+    "high_price",
+    "prev_price",
+    "price_changed_at",
+    "first_seen",
+    "last_seen",
+    "active",
 ]
 # Fields whose change means the stored row must be rewritten.
 WATCHED = [c for c in PRODUCT_COLS if c not in ("last_seen", "active")]
@@ -184,8 +203,9 @@ class DB:
     def record(self, store: str, products: list[Product], at: str | None = None) -> dict:
         """Upsert one store's catalogue, writing only what changed."""
         at = at or now()
-        old = {r["id"]: r for r in self.query(
-            f"SELECT {', '.join(PRODUCT_COLS)} FROM products WHERE store = ?", (store,))}
+        old = {
+            r["id"]: r for r in self.query(f"SELECT {', '.join(PRODUCT_COLS)} FROM products WHERE store = ?", (store,))
+        }
         rows, prices, seen = [], [], set()
         added = changed = 0
         for p in products:
@@ -194,15 +214,27 @@ class DB:
             seen.add(p.id)
             prev = old.get(p.id)
             new = dict(
-                id=p.id, store=p.store, brand=p.brand, title=p.title, url=p.url, image=p.image,
-                category=p.category, colour=p.colour, composition=p.composition, fabric=p.fabric,
-                sizes=json.dumps(p.sizes), tags=json.dumps(p.tags), price=p.price,
-                was_price=p.was_price, in_stock=int(p.in_stock), last_seen=at, active=1,
+                id=p.id,
+                store=p.store,
+                brand=p.brand,
+                title=p.title,
+                url=p.url,
+                image=p.image,
+                category=p.category,
+                colour=p.colour,
+                composition=p.composition,
+                fabric=p.fabric,
+                sizes=json.dumps(p.sizes),
+                tags=json.dumps(p.tags),
+                price=p.price,
+                was_price=p.was_price,
+                in_stock=int(p.in_stock),
+                last_seen=at,
+                active=1,
             )
             if prev is None:
                 added += 1
-                new.update(low_price=p.price, high_price=p.price, prev_price=None,
-                           price_changed_at=None, first_seen=at)
+                new.update(low_price=p.price, high_price=p.price, prev_price=None, price_changed_at=None, first_seen=at)
                 prices.append((p.id, at, p.price, p.was_price))
             else:
                 moved = abs(prev["price"] - p.price) > 0.005
@@ -223,23 +255,31 @@ class DB:
 
         gone = [(pid,) for pid in old if pid not in seen]
         on_sale = sum(1 for p in products if p.was_price)
-        self._write([
-            (_upsert("products", PRODUCT_COLS, "id"), rows),
-            ("INSERT INTO prices (product_id, at, price, was_price) VALUES (?, ?, ?, ?)", prices),
-            ("UPDATE products SET last_seen = ? WHERE store = ? AND active = 1", (at, store)),
-            ("UPDATE products SET active = 0 WHERE id = ?", gone),
-            (_upsert("syncs", ["store", "at", "ok", "count", "on_sale", "error"], "store"),
-             (store, at, 1, len(seen), on_sale, None)),
-            (_upsert("kv", ["key", "value", "at"], "key"), ("catalogue_version", json.dumps(at + store), at)),
-        ])
+        self._write(
+            [
+                (_upsert("products", PRODUCT_COLS, "id"), rows),
+                ("INSERT INTO prices (product_id, at, price, was_price) VALUES (?, ?, ?, ?)", prices),
+                ("UPDATE products SET last_seen = ? WHERE store = ? AND active = 1", (at, store)),
+                ("UPDATE products SET active = 0 WHERE id = ?", gone),
+                (
+                    _upsert("syncs", ["store", "at", "ok", "count", "on_sale", "error"], "store"),
+                    (store, at, 1, len(seen), on_sale, None),
+                ),
+                (_upsert("kv", ["key", "value", "at"], "key"), ("catalogue_version", json.dumps(at + store), at)),
+            ]
+        )
         return {"added": added, "changed": changed, "removed": len(gone), "count": len(seen)}
 
     def sync_failed(self, store: str, error: str) -> None:
-        self._write([(
-            "INSERT INTO syncs (store, at, ok, count, on_sale, error) VALUES (?, ?, 0, 0, 0, ?) "
-            "ON CONFLICT (store) DO UPDATE SET ok = 0, error = excluded.error, at = excluded.at",
-            (store, now(), error[:300]),
-        )])
+        self._write(
+            [
+                (
+                    "INSERT INTO syncs (store, at, ok, count, on_sale, error) VALUES (?, ?, 0, 0, 0, ?) "
+                    "ON CONFLICT (store) DO UPDATE SET ok = 0, error = excluded.error, at = excluded.at",
+                    (store, now(), error[:300]),
+                )
+            ]
+        )
 
     def syncs(self) -> dict[str, dict]:
         return {r["store"]: r for r in self.query("SELECT * FROM syncs")}
@@ -263,7 +303,8 @@ class DB:
     def product(self, pid: str) -> dict | None:
         rows = self.query(
             "SELECT p.*, s.data AS ai_style FROM products p LEFT JOIN styles s ON s.product_id = p.id WHERE p.id = ?",
-            (pid,))
+            (pid,),
+        )
         return rows[0] if rows else None
 
     def history(self, pid: str) -> list[dict]:
@@ -274,10 +315,15 @@ class DB:
         if not rows:
             return
         at = now()
-        self._write([
-            (_upsert("styles", ["product_id", "data", "model", "version", "at"], "product_id"), rows),
-            (_upsert("kv", ["key", "value", "at"], "key"), ("catalogue_version", json.dumps(f"styles:{time.time_ns()}"), at)),
-        ])
+        self._write(
+            [
+                (_upsert("styles", ["product_id", "data", "model", "version", "at"], "product_id"), rows),
+                (
+                    _upsert("kv", ["key", "value", "at"], "key"),
+                    ("catalogue_version", json.dumps(f"styles:{time.time_ns()}"), at),
+                ),
+            ]
+        )
 
     # ── Saved items ───────────────────────────────────────────
 
@@ -285,11 +331,15 @@ class DB:
         row = self.product(pid)
         if row is None:
             raise KeyError(pid)
-        self._write([(
-            "INSERT INTO saved (product_id, saved_price, saved_at) VALUES (?, ?, ?) "
-            "ON CONFLICT (product_id) DO NOTHING",
-            (pid, row["price"], now()),
-        )])
+        self._write(
+            [
+                (
+                    "INSERT INTO saved (product_id, saved_price, saved_at) VALUES (?, ?, ?) "
+                    "ON CONFLICT (product_id) DO NOTHING",
+                    (pid, row["price"], now()),
+                )
+            ]
+        )
 
     def unsave(self, pid: str) -> None:
         self._write([("DELETE FROM saved WHERE product_id = ?", (pid,))])

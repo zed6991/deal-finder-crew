@@ -41,27 +41,44 @@ def test_no_profile_yet(client):
 
 
 def test_profile_is_cleaned_and_needs_a_look_or_occasion(client):
-    r = client.put("/api/foryou/profile", json={
-        "aesthetics": ["old_money", "goth", "old_money"], "occasions": ["office", "rave"],
-        "colours": ["navy", "plaid"], "avoid": ["pink"], "budget": 700, "skip_shops": ["nope", "gazman"],
-    })
+    r = client.put(
+        "/api/foryou/profile",
+        json={
+            "aesthetics": ["old_money", "goth", "old_money"],
+            "occasions": ["office", "rave"],
+            "colours": ["navy", "plaid"],
+            "avoid": ["pink"],
+            "budget": 700,
+            "skip_shops": ["nope", "gazman"],
+        },
+    )
     p = r.json()["profile"]
-    assert p == {"aesthetics": ["old_money"], "occasions": ["office"], "colours": ["navy"], "avoid": ["pink"],
-                 "budget": 700, "skip_shops": ["gazman"]}
+    assert p == {
+        "aesthetics": ["old_money"],
+        "occasions": ["office"],
+        "colours": ["navy"],
+        "avoid": ["pink"],
+        "budget": 700,
+        "skip_shops": ["gazman"],
+    }
     assert client.put("/api/foryou/profile", json={"budget": 500}).status_code == 422
     assert client.put("/api/foryou/profile", json={"aesthetics": ["old_money"], "budget": 50}).status_code == 422
 
 
 def test_looks_follow_the_profile(client):
-    client.put("/api/foryou/profile", json={"aesthetics": ["old_money"], "occasions": ["office", "date_night"],
-                                            "avoid": ["pink"], "budget": 600})
+    client.put(
+        "/api/foryou/profile",
+        json={"aesthetics": ["old_money"], "occasions": ["office", "date_night"], "avoid": ["pink"], "budget": 600},
+    )
     r = client.get("/api/foryou").json()
     assert [look["key"] for look in r["looks"]] == ["old_money:office", "old_money:date_night"]
     for look in r["looks"]:
         assert look["total"] <= 600 and titles(look)
         assert "Oxford Shirt Pink" not in titles(look)  # a colour you never wear
         assert look["title"].startswith("Old money · ") and "under your $600" in look["why"]
-        alt_families = [a["title"].split()[0] for s in look["slots"] for a in s["alternates"] if s["category"] == "Shirts"]
+        alt_families = [
+            a["title"].split()[0] for s in look["slots"] for a in s["alternates"] if s["category"] == "Shirts"
+        ]
         assert len(alt_families) == len(set(alt_families))  # no piece twice in other colours
         assert look["saved_look"] is False
 

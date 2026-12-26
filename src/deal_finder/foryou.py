@@ -37,16 +37,19 @@ class Profile(BaseModel):
 
     def clean(self) -> Profile:
         """Drop anything outside the vocabulary, keeping the order you chose."""
+
         def keep(xs, ok):
             return list(dict.fromkeys(x for x in xs if x in ok))
 
-        return self.model_copy(update={
-            "aesthetics": keep(self.aesthetics, AESTHETICS),
-            "occasions": keep(self.occasions, OCCASIONS),
-            "colours": keep(self.colours, COLOURS),
-            "avoid": keep(self.avoid, COLOURS),
-            "skip_shops": keep(self.skip_shops, BY_KEY),
-        })
+        return self.model_copy(
+            update={
+                "aesthetics": keep(self.aesthetics, AESTHETICS),
+                "occasions": keep(self.occasions, OCCASIONS),
+                "colours": keep(self.colours, COLOURS),
+                "avoid": keep(self.avoid, COLOURS),
+                "skip_shops": keep(self.skip_shops, BY_KEY),
+            }
+        )
 
     @property
     def ready(self) -> bool:
@@ -84,8 +87,9 @@ def pairs(profile: Profile) -> list[tuple[str | None, str | None]]:
     occasions = profile.occasions or [None]
     grid = list(product(looks, occasions))
     # Diagonal order: (a1,o1), (a2,o2), (a1,o2), (a2,o1)…
-    grid.sort(key=lambda p: ((looks.index(p[0]) - occasions.index(p[1])) % max(len(looks), len(occasions)),
-                             looks.index(p[0])))
+    grid.sort(
+        key=lambda p: ((looks.index(p[0]) - occasions.index(p[1])) % max(len(looks), len(occasions)), looks.index(p[0]))
+    )
     return grid[:MAX_LOOKS]
 
 
@@ -97,8 +101,11 @@ def _avoids(item: dict, avoid: list[str]) -> bool:
 def _why(profile: Profile, look: dict, sized: bool) -> str:
     """What makes this look yours, beyond its name: colours, budget, fit."""
     picks = [p for p in look["picks"] if p]
-    matched = [c for c in profile.colours
-               if any(re.search(rf"\b{c}\b", f"{p.get('colour') or ''} {p['title']}".lower()) for p in picks)]
+    matched = [
+        c
+        for c in profile.colours
+        if any(re.search(rf"\b{c}\b", f"{p.get('colour') or ''} {p['title']}".lower()) for p in picks)
+    ]
     parts = [f"In {' and '.join(matched[:2])}" if matched else f"{len(picks)} pieces"]
     over = look["total"] - profile.budget
     parts.append(f"under your ${profile.budget:,.0f}" if over <= 0 else f"${over:,.0f} over budget")
@@ -122,7 +129,9 @@ def looks(db: DB, profile: Profile, sizes: dict[str, str], round_: int = 0) -> d
     used: set[str] = set()  # families already in the feed, so each look brings new pieces
     for aesthetic, occasion in pairs(profile):
         plan = plan_free("", aesthetic, occasion)
-        plan = plan.model_copy(update={"slots": [s.model_copy(update={"colours": profile.colours}) for s in plan.slots]})
+        plan = plan.model_copy(
+            update={"slots": [s.model_copy(update={"colours": profile.colours}) for s in plan.slots]}
+        )
         base = Filters(stores=stores, my_sizes=sized)
         built = build_outfit(db, plan, profile.budget, sizes, base, allowed=allowed, used=used, strict_look=True)
         if not built["looks"]:
@@ -142,21 +151,24 @@ def looks(db: DB, profile: Profile, sizes: dict[str, str], round_: int = 0) -> d
         if not any(s["pick"] for s in slots):
             continue
         used |= {family(s["pick"]) for s in slots if s["pick"]}
-        out.append({
-            "key": f"{aesthetic or 'any'}:{occasion or 'any'}",
-            "title": plan.look,
-            "aesthetic": aesthetic,
-            "occasion": occasion,
-            "why": _why(profile, look, sized),
-            "total": look["total"],
-            "saved": look["saved"],
-            "shops": look["shops"],
-            "slots": slots,
-        })
+        out.append(
+            {
+                "key": f"{aesthetic or 'any'}:{occasion or 'any'}",
+                "title": plan.look,
+                "aesthetic": aesthetic,
+                "occasion": occasion,
+                "why": _why(profile, look, sized),
+                "total": look["total"],
+                "saved": look["saved"],
+                "shops": look["shops"],
+                "slots": slots,
+            }
+        )
     return {"profile": profile.model_dump(), "budget": profile.budget, "sized": sized, "round": round_, "looks": out}
 
 
 # ── Saved looks ─────────────────────────────────────────────
+
 
 def saved_looks(db: DB) -> list[dict]:
     return db.get(SAVED_KEY, [])

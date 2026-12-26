@@ -9,8 +9,20 @@ from dataclasses import dataclass, field
 from deal_finder.stores import Store
 
 CATEGORIES = [
-    "Suits", "Tailoring", "Shirts", "Polos", "T-shirts", "Knitwear", "Sweats",
-    "Outerwear", "Trousers", "Jeans", "Shorts", "Swim", "Shoes", "Accessories",
+    "Suits",
+    "Tailoring",
+    "Shirts",
+    "Polos",
+    "T-shirts",
+    "Knitwear",
+    "Sweats",
+    "Outerwear",
+    "Trousers",
+    "Jeans",
+    "Shorts",
+    "Swim",
+    "Shoes",
+    "Accessories",
 ]
 
 # First match wins, so the order settles clashes: "t-shirt" before "shirt",
@@ -31,7 +43,10 @@ _RULES: list[tuple[str, str]] = [
     ("Knitwear", r"knit|sweater|jumper|cardigan|crew ?neck|quarter zip|1/4 zip|merino|cashmere"),
     ("Sweats", r"hood|sweat|fleece|track ?top"),
     ("Outerwear", r"jacket|coat|parka|bomber|gilet|puffer|trench|overcoat|anorak"),
-    ("Accessories", r"\btie\b|\bties\b|belt|pocket square|scarf|\bhat\b|\bcap\b|beanie|wallet|cufflink|\bbag\b|glove|tie bar"),
+    (
+        "Accessories",
+        r"\btie\b|\bties\b|belt|pocket square|scarf|\bhat\b|\bcap\b|beanie|wallet|cufflink|\bbag\b|glove|tie bar",
+    ),
 ]
 _RULES_RE = [(c, re.compile(p, re.I)) for c, p in _RULES]
 
@@ -53,20 +68,49 @@ _MENS = re.compile(r"\b(men|mens|men's|male|him|gentlemen)\b", re.I)
 _WOMENS = re.compile(r"\b(women|womens|women's|ladies|female|her|womenswear)\b", re.I)
 
 NATURAL = (
-    "cotton", "linen", "flax", "wool", "merino", "cashmere", "silk", "hemp",
-    "alpaca", "mohair", "camel", "yak", "leather", "suede", "nubuck", "shearling",
-    "ramie", "jute", "calfskin",
+    "cotton",
+    "linen",
+    "flax",
+    "wool",
+    "merino",
+    "cashmere",
+    "silk",
+    "hemp",
+    "alpaca",
+    "mohair",
+    "camel",
+    "yak",
+    "leather",
+    "suede",
+    "nubuck",
+    "shearling",
+    "ramie",
+    "jute",
+    "calfskin",
 )
 STRETCH = ("elastane", "spandex", "lycra")
 SYNTHETIC = (
-    "polyester", "nylon", "polyamide", "acrylic", "polypropylene", "polyurethane",
-    "viscose", "rayon", "modal", "lyocell", "tencel", "acetate", "microfibre",
-    "microfiber", "faux leather", "vegan leather", "recycled poly", "cupro",
+    "polyester",
+    "nylon",
+    "polyamide",
+    "acrylic",
+    "polypropylene",
+    "polyurethane",
+    "viscose",
+    "rayon",
+    "modal",
+    "lyocell",
+    "tencel",
+    "acetate",
+    "microfibre",
+    "microfiber",
+    "faux leather",
+    "vegan leather",
+    "recycled poly",
+    "cupro",
 )
 _PERCENT = re.compile(r"(\d{1,3}(?:\.\d+)?)\s*%\s*([a-z][a-z \-]*)", re.I)
-_COMPOSITION = re.compile(
-    r"(?:\d{1,3}\s*%\s*[A-Za-z][A-Za-z ]{2,30}?(?:,|\s|$|\.|/|&|and)\s*){1,5}", re.I
-)
+_COMPOSITION = re.compile(r"(?:\d{1,3}\s*%\s*[A-Za-z][A-Za-z ]{2,30}?(?:,|\s|$|\.|/|&|and)\s*){1,5}", re.I)
 _SIZE_OPTION = re.compile(r"^(size|chest|waist|shoe size|fit size)$", re.I)
 _COLOUR_OPTION = re.compile(r"^colou?r$", re.I)
 
@@ -208,7 +252,14 @@ def from_shopify(store: Store, raw: dict) -> Product | None:
     if colour_idx is not None:
         colour = cheapest.get(f"option{colour_idx + 1}")
     if not colour:
-        colour = next((t.split(":", 1)[1] for t in tags if t.lower().startswith(("colour:", "x-colour:", "swatch:", "ap21colour:"))), None)
+        colour = next(
+            (
+                t.split(":", 1)[1]
+                for t in tags
+                if t.lower().startswith(("colour:", "x-colour:", "swatch:", "ap21colour:"))
+            ),
+            None,
+        )
 
     images = raw.get("images") or []
     image = images[0].get("src") if images else None
@@ -216,9 +267,8 @@ def from_shopify(store: Store, raw: dict) -> Product | None:
 
     brand = vendor.strip()
     squash = lambda t: re.sub(r"[^a-z0-9]", "", t.lower())  # noqa: E731
-    if (
-        squash(brand).startswith(squash(store.name))
-        or re.search(r"^(mens|womens|unisex)$|pty ltd|shop|venroy -|academy (women|kids)", brand, re.I)
+    if squash(brand).startswith(squash(store.name)) or re.search(
+        r"^(mens|womens|unisex)$|pty ltd|shop|venroy -|academy (women|kids)", brand, re.I
     ):
         brand = store.name
 

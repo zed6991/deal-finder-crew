@@ -40,6 +40,7 @@ def test_ai_plans_are_cached(db, monkeypatch):
     plan = Plan(look="Cached", slots=[Slot(category="Shirts")], source="ai")
     brief = "linen for a long lunch"
     import hashlib
+
     key = "plan:" + hashlib.sha256(f"{stylist.MODEL}|{brief}".encode()).hexdigest()[:24]
     db.put(key, plan.model_dump())
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
@@ -63,7 +64,11 @@ def test_outfit_follows_the_written_list(db):
     seed(db)
     plan = plan_free("navy blazer, white shirt and brown loafers")
     out = build_outfit(db, plan, 600, {}, Filters())
-    assert [s["pick"]["title"] for s in out["slots"]] == ["Navy Linen Blazer", "White Oxford Shirt", "Brown Suede Loafer"]
+    assert [s["pick"]["title"] for s in out["slots"]] == [
+        "Navy Linen Blazer",
+        "White Oxford Shirt",
+        "Brown Suede Loafer",
+    ]
     assert out["total"] == 460 and out["remaining"] == 140
 
 
@@ -164,6 +169,7 @@ def test_looks_and_occasions_from_the_brief():
 def test_picked_look_beats_the_ai_reading(db, monkeypatch):
     plan = Plan(look="Cached", slots=[Slot(category="Shirts")], aesthetic="streetwear", source="ai")
     import hashlib
+
     db.put("plan:" + hashlib.sha256(f"{stylist.ai_model()}|lunch".encode()).hexdigest()[:24], plan.model_dump())
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
     assert plan_for("lunch", db, use_ai=True, aesthetic="old_money").aesthetic == "old_money"
@@ -216,7 +222,9 @@ def test_looks_avoid_clashes_and_mix_shops(db):
 def test_occasion_steers_the_picks(db):
     wardrobe(db)
     plan = plan_free("", occasion="office")
-    out = build_outfit(db, plan.model_copy(update={"slots": [Slot(category="Trousers"), Slot(category="Shoes")]}), 600, {}, Filters())
+    out = build_outfit(
+        db, plan.model_copy(update={"slots": [Slot(category="Trousers"), Slot(category="Shoes")]}), 600, {}, Filters()
+    )
     picks = [p for look in out["looks"] for p in look["picks"]]
     assert picks and all("office" in p["style"]["occasions"] for p in picks)
     assert "Track Runner Sneaker" not in [p["title"] for p in picks]
@@ -227,11 +235,17 @@ def test_occasion_steers_the_picks(db):
 
 def test_looks_do_not_repeat_one_style_in_other_colours(db):
     s = BY_KEY["mjbale"]
-    db.record("mjbale", [from_shopify(s, r) for r in [
-        raw("phifer-navy", "Phifer Navy Trouser", 99, 349, ptype="Trousers"),
-        raw("phifer-grey", "Phifer Charcoal Trouser", 99, 349, ptype="Trousers", colour="Charcoal"),
-        raw("brazza", "Brazza Trouser", 120, 349, ptype="Trousers"),
-    ]])
+    db.record(
+        "mjbale",
+        [
+            from_shopify(s, r)
+            for r in [
+                raw("phifer-navy", "Phifer Navy Trouser", 99, 349, ptype="Trousers"),
+                raw("phifer-grey", "Phifer Charcoal Trouser", 99, 349, ptype="Trousers", colour="Charcoal"),
+                raw("brazza", "Brazza Trouser", 120, 349, ptype="Trousers"),
+            ]
+        ],
+    )
     looks = build_outfit(db, Plan(look="x", slots=[Slot(category="Trousers")]), 300, {}, Filters())["looks"]
     assert len(looks) >= 2
     assert {p["title"].split()[0] for p in (looks[0]["picks"][0], looks[1]["picks"][0])} == {"Phifer", "Brazza"}

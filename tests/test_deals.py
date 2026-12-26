@@ -39,9 +39,22 @@ def test_products_that_vanish_are_marked_inactive(db):
 
 
 def test_storewide_sales_count_for_half(db):
-    row = {"id": "x", "store": "gazman", "brand": "Gazman", "title": "Shirt", "url": "u", "image": None,
-           "category": "Shirts", "colour": None, "composition": "100% cotton", "fabric": "natural",
-           "sizes": "[]", "price": 50.0, "was_price": 100.0, "in_stock": 1}
+    row = {
+        "id": "x",
+        "store": "gazman",
+        "brand": "Gazman",
+        "title": "Shirt",
+        "url": "u",
+        "image": None,
+        "category": "Shirts",
+        "colour": None,
+        "composition": "100% cotton",
+        "fabric": "natural",
+        "sizes": "[]",
+        "price": 50.0,
+        "was_price": 100.0,
+        "in_stock": 1,
+    }
     honest = score_row(row, {"gazman": 0.3})
     inflated = score_row(row, {"gazman": 0.9})
     assert inflated["score"] < honest["score"]
@@ -49,21 +62,29 @@ def test_storewide_sales_count_for_half(db):
 
 
 def test_score_prefers_real_savings(db):
-    load(db, "mjbale", [
-        raw("sq", "Pocket Square", 20, 50, ptype="Accessories", tags=["comp:100% Silk"]),
-        raw("coat", "Wool Coat", 300, 750, ptype="Outerwear", tags=["comp:100% Wool"]),
-    ])
+    load(
+        db,
+        "mjbale",
+        [
+            raw("sq", "Pocket Square", 20, 50, ptype="Accessories", tags=["comp:100% Silk"]),
+            raw("coat", "Wool Coat", 300, 750, ptype="Outerwear", tags=["comp:100% Wool"]),
+        ],
+    )
     items = search(db, Filters())["items"]
     assert items[0]["title"] == "Wool Coat"
 
 
 def test_search_filters(db):
-    load(db, "mjbale", [
-        raw("navy-knit", "Navy Merino Crew", 99, 199, ptype="Knitwear", tags=["comp:100% Merino"]),
-        raw("grey-knit", "Grey Crew", 99, 110, ptype="Knitwear", tags=["comp:80% Wool 20% Nylon"]),
-        raw("chino", "Stone Chino", 89, 149, ptype="Trousers", sizes=("30", "34")),
-        raw("gone", "Sold Out Crew", 50, 100, ptype="Knitwear", available=False),
-    ])
+    load(
+        db,
+        "mjbale",
+        [
+            raw("navy-knit", "Navy Merino Crew", 99, 199, ptype="Knitwear", tags=["comp:100% Merino"]),
+            raw("grey-knit", "Grey Crew", 99, 110, ptype="Knitwear", tags=["comp:80% Wool 20% Nylon"]),
+            raw("chino", "Stone Chino", 89, 149, ptype="Trousers", sizes=("30", "34")),
+            raw("gone", "Sold Out Crew", 50, 100, ptype="Knitwear", available=False),
+        ],
+    )
     titles = lambda f, sizes=None: [d["title"] for d in search(db, f, sizes)["items"]]  # noqa: E731
     assert set(titles(Filters(categories=["Knitwear"]))) == {"Navy Merino Crew", "Grey Crew"}
     assert titles(Filters(min_discount=30, categories=["Knitwear"])) == ["Navy Merino Crew"]
@@ -77,16 +98,19 @@ def test_search_filters(db):
     assert titles(Filters(max_price=90)) == ["Stone Chino"]
 
 
-@pytest.mark.parametrize(("wanted", "available", "ok"), [
-    ("M", ["S", "M", "L"], True),
-    ("m", ["S", "M"], True),
-    ("XL", ["S", "M"], False),
-    ("32", ["30", "32R"], True),
-    ("40, 100", ["96", "100"], True),
-    ("9", ["UK 9", "UK 10"], True),
-    ("9", ["39", "40"], False),
-    ("M", [], True),
-])
+@pytest.mark.parametrize(
+    ("wanted", "available", "ok"),
+    [
+        ("M", ["S", "M", "L"], True),
+        ("m", ["S", "M"], True),
+        ("XL", ["S", "M"], False),
+        ("32", ["30", "32R"], True),
+        ("40, 100", ["96", "100"], True),
+        ("9", ["UK 9", "UK 10"], True),
+        ("9", ["39", "40"], False),
+        ("M", [], True),
+    ],
+)
 def test_size_matches(wanted, available, ok):
     assert size_matches(wanted, available) is ok
 
@@ -99,13 +123,17 @@ def test_mix_stores_interleaves_but_keeps_order_within_a_store():
 
 
 def test_colours_of_one_item_share_a_card(db):
-    load(db, "mjbale", [
-        raw("overshirt-blk", "Afield Overshirt", 45, 120, ptype="Shirts", colour="Washed Black"),
-        raw("overshirt-wht", "Afield Overshirt", 45, 120, ptype="Shirts", colour="Winter White"),
-        raw("derby-blk", "Derby Shoe Black", 99, 200, ptype="Shoes", colour="Black"),
-        raw("derby-tan", "Derby Shoe Tan", 120, 200, ptype="Shoes", colour="Tan"),
-        raw("tee", "Pocket Tee", 20, 40, ptype="T-shirts"),
-    ])
+    load(
+        db,
+        "mjbale",
+        [
+            raw("overshirt-blk", "Afield Overshirt", 45, 120, ptype="Shirts", colour="Washed Black"),
+            raw("overshirt-wht", "Afield Overshirt", 45, 120, ptype="Shirts", colour="Winter White"),
+            raw("derby-blk", "Derby Shoe Black", 99, 200, ptype="Shoes", colour="Black"),
+            raw("derby-tan", "Derby Shoe Tan", 120, 200, ptype="Shoes", colour="Tan"),
+            raw("tee", "Pocket Tee", 20, 40, ptype="T-shirts"),
+        ],
+    )
     grouped = search(db, Filters(group_colours=True))
     assert grouped["total"] == 3
     by_title = {d["title"]: d for d in grouped["items"]}
@@ -120,7 +148,9 @@ def test_colours_of_one_item_share_a_card(db):
 
 
 def test_family_ignores_a_trailing_colour():
-    assert family({"store": "calibre", "title": "Event Derby Shoes Black", "colour": "Black"}) == \
-        family({"store": "calibre", "title": "Event Derby Shoes  Tan", "colour": "tan"})
-    assert family({"store": "a", "title": "Navy Blazer", "colour": "Navy"}) != \
-        family({"store": "b", "title": "Navy Blazer", "colour": "Navy"})
+    assert family({"store": "calibre", "title": "Event Derby Shoes Black", "colour": "Black"}) == family(
+        {"store": "calibre", "title": "Event Derby Shoes  Tan", "colour": "tan"}
+    )
+    assert family({"store": "a", "title": "Navy Blazer", "colour": "Navy"}) != family(
+        {"store": "b", "title": "Navy Blazer", "colour": "Navy"}
+    )

@@ -20,7 +20,10 @@ def test_rules_label_looks():
     assert hoodie["aesthetics"] == ["streetwear"] and hoodie["patterned"]
     suit = labels("Suits", "Navy Wool Suit", "Navy", "100% Wool", "mjbale", "natural")
     assert "tailored" in suit["aesthetics"] and suit["formality"] == 5
-    assert "coastal" in labels("Shirts", "Resort Camp Collar Shirt", "White", "100% Linen", "venroy", "natural")["aesthetics"]
+    assert (
+        "coastal"
+        in labels("Shirts", "Resort Camp Collar Shirt", "White", "100% Linen", "venroy", "natural")["aesthetics"]
+    )
     assert "rugged" in labels("Jeans", "Slim Selvedge Jean", "Indigo")["aesthetics"]
     assert "minimalist" in labels("T-shirts", "Organic Heavyweight Tee", "Black", store="bassike")["aesthetics"]
 
@@ -39,8 +42,14 @@ def test_rules_label_occasions_by_formality():
 
 
 def test_model_labels_replace_rule_labels():
-    row = {"category": "T-shirts", "title": "Tee", "store": "academy",
-           "ai_style": json.dumps({"aesthetics": ["minimalist"], "occasions": ["weekend"], "formality": 1, "patterned": False})}
+    row = {
+        "category": "T-shirts",
+        "title": "Tee",
+        "store": "academy",
+        "ai_style": json.dumps(
+            {"aesthetics": ["minimalist"], "occasions": ["weekend"], "formality": 1, "patterned": False}
+        ),
+    }
     s = style_of(row)
     assert s["aesthetics"] == ["minimalist"] and s["source"] == "ai"
     assert style_of({**row, "ai_style": "not json"})["source"] == "rules"
@@ -54,11 +63,25 @@ def test_formality_range_prefers_the_occasion():
 
 def seed(db):
     s = BY_KEY["mjbale"]
-    db.record("mjbale", [from_shopify(s, r) for r in [
-        raw("knit", "Cashmere Crew Knit", 200, 400, ptype="Knitwear", colour="Camel", tags=["comp:100% Cashmere"]),
-        raw("hood", "Logo Hoodie", 60, 120, ptype="Sweats", colour="Black"),
-        raw("short", "Linen Short", 50, 100, ptype="Shorts", colour="White"),
-    ]])
+    db.record(
+        "mjbale",
+        [
+            from_shopify(s, r)
+            for r in [
+                raw(
+                    "knit",
+                    "Cashmere Crew Knit",
+                    200,
+                    400,
+                    ptype="Knitwear",
+                    colour="Camel",
+                    tags=["comp:100% Cashmere"],
+                ),
+                raw("hood", "Logo Hoodie", 60, 120, ptype="Sweats", colour="Black"),
+                raw("short", "Linen Short", 50, 100, ptype="Shorts", colour="White"),
+            ]
+        ],
+    )
 
 
 def test_deals_filter_by_look_and_occasion(db):
@@ -101,9 +124,15 @@ def use_fake(monkeypatch, labels):
 
 def test_model_labels_are_stored_once_and_used(db, monkeypatch):
     seed(db)
-    fake, made = use_fake(monkeypatch, lambda i, line: {
-        "i": i, "aesthetics": ["coastal"] if "Short" in line else [], "occasions": ["holiday", "weekend"], "formality": 2,
-    })
+    fake, made = use_fake(
+        monkeypatch,
+        lambda i, line: {
+            "i": i,
+            "aesthetics": ["coastal"] if "Short" in line else [],
+            "occasions": ["holiday", "weekend"],
+            "formality": 2,
+        },
+    )
     result = style.label_new(db)
     assert result["labelled"] == 3 and len(fake.calls) == 1
     assert made[0]["base_url"] == style.OPENROUTER_URL and made[0]["auth_token"] == "or-test"
@@ -121,8 +150,15 @@ def test_model_labels_are_stored_once_and_used(db, monkeypatch):
 
 def test_unknown_words_from_the_model_are_dropped(db, monkeypatch):
     seed(db)
-    use_fake(monkeypatch, lambda i, line: {"i": i, "aesthetics": ["goblincore", "rugged"], "occasions": ["rave"],
-                                           "formality": 9 if "Hoodie" in line else 2})
+    use_fake(
+        monkeypatch,
+        lambda i, line: {
+            "i": i,
+            "aesthetics": ["goblincore", "rugged"],
+            "occasions": ["rave"],
+            "formality": 9 if "Hoodie" in line else 2,
+        },
+    )
     assert style.label_new(db)["labelled"] == 2  # the hoodie's formality is impossible, so the rules keep it
     knit = next(d for d in search(db, Filters())["items"] if d["title"] == "Cashmere Crew Knit")
     assert knit["style"]["aesthetics"] == ["rugged"] and knit["style"]["occasions"] == []

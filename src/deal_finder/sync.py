@@ -86,8 +86,7 @@ class Syncer:
         done = self.db.syncs()
         cutoff = datetime.now(timezone.utc) - STALE_AFTER
         return [
-            s for s in stores
-            if s.key not in done or not done[s.key]["ok"] or parse_time(done[s.key]["at"]) < cutoff
+            s for s in stores if s.key not in done or not done[s.key]["ok"] or parse_time(done[s.key]["at"]) < cutoff
         ]
 
     def sync_store(self, store: Store) -> dict:

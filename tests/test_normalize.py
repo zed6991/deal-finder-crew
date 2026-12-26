@@ -6,39 +6,45 @@ from deal_finder.stores import BY_KEY
 from .conftest import raw
 
 
-@pytest.mark.parametrize(("text", "category"), [
-    ("SHIRTS URBAN SHORT SLV", "Shirts"),
-    ("Griffin Short Sleeve Shirt", "Shirts"),
-    ("Walk Shorts", "Shorts"),
-    ("Swim Short", "Swim"),
-    ("L/S Tee", "T-shirts"),
-    ("Suit Pant", "Trousers"),
-    ("Suit Jacket", "Tailoring"),
-    ("Navy Suit", "Suits"),
-    ("Oxford Shirt", "Shirts"),
-    ("Tan Oxford Brogue", "Shoes"),
-    ("Chelsea Boots", "Shoes"),
-    ("Merino Crew Neck", "Knitwear"),
-    ("Wool Overcoat", "Outerwear"),
-    ("Silk Tie", "Accessories"),
-    ("Morris Knit Scarf", "Accessories"),
-    ("Cashmere Ribbed Beanie", "Accessories"),
-    ("Lapel Pin", None),
-])
+@pytest.mark.parametrize(
+    ("text", "category"),
+    [
+        ("SHIRTS URBAN SHORT SLV", "Shirts"),
+        ("Griffin Short Sleeve Shirt", "Shirts"),
+        ("Walk Shorts", "Shorts"),
+        ("Swim Short", "Swim"),
+        ("L/S Tee", "T-shirts"),
+        ("Suit Pant", "Trousers"),
+        ("Suit Jacket", "Tailoring"),
+        ("Navy Suit", "Suits"),
+        ("Oxford Shirt", "Shirts"),
+        ("Tan Oxford Brogue", "Shoes"),
+        ("Chelsea Boots", "Shoes"),
+        ("Merino Crew Neck", "Knitwear"),
+        ("Wool Overcoat", "Outerwear"),
+        ("Silk Tie", "Accessories"),
+        ("Morris Knit Scarf", "Accessories"),
+        ("Cashmere Ribbed Beanie", "Accessories"),
+        ("Lapel Pin", None),
+    ],
+)
 def test_category_of(text, category):
     assert category_of(text) == category
 
 
-@pytest.mark.parametrize(("text", "verdict"), [
-    ("100% cotton", "natural"),
-    ("98% cotton, 2% elastane", "stretch"),
-    ("90% cotton 10% elastane", "synthetic"),
-    ("60% wool 40% polyester", "synthetic"),
-    ("Full grain leather", "natural"),
-    ("Linen viscose blend", "synthetic"),
-    (None, "unknown"),
-    ("Dry clean only", "unknown"),
-])
+@pytest.mark.parametrize(
+    ("text", "verdict"),
+    [
+        ("100% cotton", "natural"),
+        ("98% cotton, 2% elastane", "stretch"),
+        ("90% cotton 10% elastane", "synthetic"),
+        ("60% wool 40% polyester", "synthetic"),
+        ("Full grain leather", "natural"),
+        ("Linen viscose blend", "synthetic"),
+        (None, "unknown"),
+        ("Dry clean only", "unknown"),
+    ],
+)
 def test_fabric_verdict(text, verdict):
     assert fabric_verdict(text) == verdict
 
@@ -47,14 +53,23 @@ def test_gender_rules():
     mens, mixed = BY_KEY["mjbale"], BY_KEY["oxford"]
     assert is_mens(mens, "Shirts Casual Navy")
     assert not is_mens(mens, "Womens Shirt")
-    assert not is_mens(mixed, "Knitwear Urban")            # unmarked in a mixed shop
+    assert not is_mens(mixed, "Knitwear Urban")  # unmarked in a mixed shop
     assert is_mens(mixed, "Knitwear Gender_MENS")
     assert not is_mens(mixed, "LADIES KNITWEAR Gender_WOMENS")
 
 
 def test_from_shopify_reads_prices_sizes_and_fabric(mjbale):
-    p = from_shopify(mjbale, raw("horatio-peacoat", "Horatio Peacoat", 399, 699, ptype="Outerwear",
-                                 tags=["comp:100% Wool", "colour:horatio-peacoat-black"]))
+    p = from_shopify(
+        mjbale,
+        raw(
+            "horatio-peacoat",
+            "Horatio Peacoat",
+            399,
+            699,
+            ptype="Outerwear",
+            tags=["comp:100% Wool", "colour:horatio-peacoat-black"],
+        ),
+    )
     assert p.id == "mjbale:horatio-peacoat"
     assert p.url == "https://www.mjbale.com/products/horatio-peacoat"
     assert (p.category, p.price, p.was_price, p.discount_pct) == ("Outerwear", 399, 699, 43)
@@ -64,8 +79,10 @@ def test_from_shopify_reads_prices_sizes_and_fabric(mjbale):
 
 
 def test_from_shopify_composition_from_description(mjbale):
-    p = from_shopify(mjbale, raw("chino", "Tapered Chino", 99, ptype="Trousers",
-                                 body="<p>Made in Italy.</p><p>98% Cotton 2% Elastane</p>"))
+    p = from_shopify(
+        mjbale,
+        raw("chino", "Tapered Chino", 99, ptype="Trousers", body="<p>Made in Italy.</p><p>98% Cotton 2% Elastane</p>"),
+    )
     assert p.fabric == "stretch"
     assert p.was_price is None and p.discount_pct == 0
 

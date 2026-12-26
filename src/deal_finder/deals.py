@@ -61,11 +61,7 @@ class Filters:
 
 
 def sale_shares(db: DB) -> dict[str, float]:
-    return {
-        k: (r["on_sale"] or 0) / r["count"]
-        for k, r in db.syncs().items()
-        if r["count"]
-    }
+    return {k: (r["on_sale"] or 0) / r["count"] for k, r in db.syncs().items() if r["count"]}
 
 
 def size_matches(wanted: str, available: list[str]) -> bool:
@@ -102,8 +98,7 @@ def score_row(row: sqlite3.Row | dict, shares: dict[str, float], at: datetime | 
     tracked = bool(first and at - first >= TRACKED_ENOUGH)
     lowest = tracked and r.get("low_price") is not None and price <= r["low_price"] + 0.005
 
-    saved = max((was - price) * (0.5 if storewide else 1) if was_pct else 0,
-                (prev - price) if just_dropped else 0)
+    saved = max((was - price) * (0.5 if storewide else 1) if was_pct else 0, (prev - price) if just_dropped else 0)
     pts = 45 * min(effective, 60) / 60
     pts += 10 * min(saved, 200) / 200
     pts += 15 if lowest else 0
@@ -210,7 +205,7 @@ def search(db: DB, f: Filters, sizes: dict[str, str] | None = None) -> dict:
         items = mix_stores(items)
     return {
         "total": len(items),
-        "items": items[f.offset: f.offset + f.limit],
+        "items": items[f.offset : f.offset + f.limit],
     }
 
 

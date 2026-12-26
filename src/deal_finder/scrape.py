@@ -66,7 +66,7 @@ def parse_iconic(page: str, base: str = "https://www.theiconic.com.au") -> list[
     starts = [(c.group(1), c.start()) for c in _ICONIC_CARD.finditer(page)]
     links: dict[str, tuple[str | None, str | None]] = {}
     for i, (sku, start) in enumerate(starts):
-        block = page[start: starts[i + 1][1] if i + 1 < len(starts) else start + 8000]
+        block = page[start : starts[i + 1][1] if i + 1 < len(starts) else start + 8000]
         href = re.search(r'href="(/[^"#]+\.html)"', block)
         img = re.search(r'<img[^>]+src="(https://[^"]+)"', block)
         links.setdefault(sku, (href and href.group(1), img and img.group(1)))
@@ -77,17 +77,19 @@ def parse_iconic(page: str, base: str = "https://www.theiconic.com.au") -> list[
             continue
         href, image = links.get(sku, (None, None))
         price = p.get("price") or {}
-        out.append({
-            "id": sku,
-            "brand": html.unescape(p.get("brand") or ""),
-            "title": html.unescape(p.get("name") or ""),
-            "url": f"{base}{href}" if href else f"{base}/catalog/?q={sku}",
-            "image": image,
-            "hint": (p.get("category") or "").replace("/", " / "),
-            "price": _money(price.get("final")),
-            "was": _money(price.get("original")),
-            "sizes": list(dict.fromkeys(_SIZE_PREFIX.sub("", s).strip() for s in (p.get("sizes") or {}).values())),
-        })
+        out.append(
+            {
+                "id": sku,
+                "brand": html.unescape(p.get("brand") or ""),
+                "title": html.unescape(p.get("name") or ""),
+                "url": f"{base}{href}" if href else f"{base}/catalog/?q={sku}",
+                "image": image,
+                "hint": (p.get("category") or "").replace("/", " / "),
+                "price": _money(price.get("final")),
+                "was": _money(price.get("original")),
+                "sizes": list(dict.fromkeys(_SIZE_PREFIX.sub("", s).strip() for s in (p.get("sizes") or {}).values())),
+            }
+        )
     return out
 
 
@@ -114,17 +116,19 @@ def parse_davidjones(page: str, base: str = "https://www.davidjones.com") -> lis
         # A "More" button means the card lists only some sizes: say nothing rather than mislead.
         if sizes_block and ">More<" not in sizes_block.group(1):
             sizes = [html.unescape(s).strip() for s in re.findall(r"<span[^>]*>([^<]+)</span>", sizes_block.group(1))]
-        out.append({
-            "id": href.group(1).rsplit("-", 1)[-1],
-            "brand": html.unescape(brand.group(1)).strip() if brand else "",
-            "title": html.unescape(name.group(1)).strip(),
-            "url": f"{base}{href.group(1)}",
-            "image": img and img.group(1),
-            "hint": "",
-            "price": _money(now or only),
-            "was": _money(was),
-            "sizes": sizes,
-        })
+        out.append(
+            {
+                "id": href.group(1).rsplit("-", 1)[-1],
+                "brand": html.unescape(brand.group(1)).strip() if brand else "",
+                "title": html.unescape(name.group(1)).strip(),
+                "url": f"{base}{href.group(1)}",
+                "image": img and img.group(1),
+                "hint": "",
+                "price": _money(now or only),
+                "was": _money(was),
+                "sizes": sizes,
+            }
+        )
     return out
 
 
@@ -141,8 +145,9 @@ def fetch_listing(store: Store, session: requests.Session | None = None, pause: 
     products: dict[str, dict] = {}
     for path, max_pages in LISTINGS[store.key]:
         for page in range(1, max_pages + 1):
-            resp = http.get(f"{store.base_url}{path}", params={"page": page} if page > 1 else None,
-                            headers=HEADERS, timeout=30)
+            resp = http.get(
+                f"{store.base_url}{path}", params={"page": page} if page > 1 else None, headers=HEADERS, timeout=30
+            )
             if resp.status_code == 404 and page > 1:
                 break  # ran past the last page
             resp.raise_for_status()

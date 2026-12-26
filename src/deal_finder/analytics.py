@@ -13,8 +13,14 @@ from deal_finder.stores import BY_KEY
 
 DAYS = 30
 TOP = 8
-BUCKETS = [(0, 20, "Under 20%"), (20, 30, "20–29%"), (30, 40, "30–39%"),
-           (40, 50, "40–49%"), (50, 60, "50–59%"), (60, 101, "60%+")]
+BUCKETS = [
+    (0, 20, "Under 20%"),
+    (20, 30, "20–29%"),
+    (30, 40, "30–39%"),
+    (40, 50, "40–49%"),
+    (50, 60, "50–59%"),
+    (60, 101, "60%+"),
+]
 
 # A drop is a price lower than the one recorded before it for the same product.
 DROPS_SQL = """
@@ -59,13 +65,20 @@ def summary(db: DB, at: datetime | None = None) -> dict:
     on_sale = [d for d in items if _off(d)]
 
     stores = [
-        {"key": k, "name": BY_KEY[k].name if k in BY_KEY else k, "tier": BY_KEY[k].tier if k in BY_KEY else "mid",
-         "items": g["items"], "on_sale": g["on_sale"], "avg_discount": _avg(g["offs"])}
+        {
+            "key": k,
+            "name": BY_KEY[k].name if k in BY_KEY else k,
+            "tier": BY_KEY[k].tier if k in BY_KEY else "mid",
+            "items": g["items"],
+            "on_sale": g["on_sale"],
+            "avg_discount": _avg(g["offs"]),
+        }
         for k, g in _breakdown(items, "store").items()
     ]
     categories = [
         {"category": c, "items": g["items"], "on_sale": g["on_sale"], "avg_discount": _avg(g["offs"])}
-        for c, g in _breakdown(items, "category").items() if c
+        for c, g in _breakdown(items, "category").items()
+        if c
     ]
     ranked = sorted(items, key=lambda d: (-d["score"], -d["saving"]))
     drops = sorted((d for d in items if d["drop_pct"]), key=lambda d: (-d["drop_pct"], -d["score"]))
@@ -82,8 +95,9 @@ def summary(db: DB, at: datetime | None = None) -> dict:
         },
         "stores": sorted(stores, key=lambda s: (-s["on_sale"], s["name"])),
         "categories": sorted(categories, key=lambda c: (-c["on_sale"], c["category"])),
-        "discounts": [{"label": label, "count": sum(1 for d in on_sale if lo <= _off(d) < hi)}
-                      for lo, hi, label in BUCKETS],
+        "discounts": [
+            {"label": label, "count": sum(1 for d in on_sale if lo <= _off(d) < hi)} for lo, hi, label in BUCKETS
+        ],
         "drops_by_day": _drops_by_day(db, at),
         "recent_drops": drops[:TOP],
         "top_deals": mix_stores(ranked)[:TOP],

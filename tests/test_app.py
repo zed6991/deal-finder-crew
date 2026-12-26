@@ -15,11 +15,17 @@ def client(db, monkeypatch):
     monkeypatch.delenv("SERPER_API_KEY", raising=False)
     monkeypatch.delenv("APP_PASSWORD", raising=False)
     s = BY_KEY["mjbale"]
-    db.record("mjbale", [from_shopify(s, r) for r in [
-        raw("coat", "Navy Wool Coat", 300, 700, ptype="Outerwear", tags=["comp:100% Wool"]),
-        raw("shirt", "White Oxford Shirt", 60, 150, ptype="Shirts", colour="White"),
-        raw("chino", "Stone Chino", 80, 160, ptype="Trousers", sizes=("30", "32")),
-    ]])
+    db.record(
+        "mjbale",
+        [
+            from_shopify(s, r)
+            for r in [
+                raw("coat", "Navy Wool Coat", 300, 700, ptype="Outerwear", tags=["comp:100% Wool"]),
+                raw("shirt", "White Oxford Shirt", 60, 150, ptype="Shirts", colour="White"),
+                raw("chino", "Stone Chino", 80, 160, ptype="Trousers", sizes=("30", "32")),
+            ]
+        ],
+    )
     syncer = Syncer(db, fetch=lambda store: [])
     return TestClient(create_app(db, syncer))
 
@@ -89,11 +95,23 @@ def test_paid_search_filters_caches_and_caps(db, monkeypatch):
             pass
 
         def json(self):
-            return {"shopping": [
-                {"title": "Men's Navy Blazer", "source": "Country Road", "price": "A$199.00", "link": "https://www.countryroad.com.au/x"},
-                {"title": "Navy Blazer", "source": "Some Other Shop", "price": "$99", "link": "https://other/x"},
-                {"title": "Women's Blazer", "source": "Country Road", "price": "$250", "link": "https://www.countryroad.com.au/y"},
-            ]}
+            return {
+                "shopping": [
+                    {
+                        "title": "Men's Navy Blazer",
+                        "source": "Country Road",
+                        "price": "A$199.00",
+                        "link": "https://www.countryroad.com.au/x",
+                    },
+                    {"title": "Navy Blazer", "source": "Some Other Shop", "price": "$99", "link": "https://other/x"},
+                    {
+                        "title": "Women's Blazer",
+                        "source": "Country Road",
+                        "price": "$250",
+                        "link": "https://www.countryroad.com.au/y",
+                    },
+                ]
+            }
 
     def post(*args, **kwargs):
         calls.append(kwargs["json"]["q"])

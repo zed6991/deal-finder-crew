@@ -12,9 +12,15 @@ DJ = BY_KEY["davidjones"]
 def iconic_page(*items):
     """A THE ICONIC listing page: a data-layer blob plus one card per product."""
     products = {
-        sku: {"id": sku, "name": name, "brand": "Levi s", "gender": gender, "category": cat,
-              "price": {"original": was, "markdown": was, "final": now},
-              "sizes": {f"{sku}-1": "AU M", f"{sku}-2": "Denim W32/L32"}}
+        sku: {
+            "id": sku,
+            "name": name,
+            "brand": "Levi s",
+            "gender": gender,
+            "category": cat,
+            "price": {"original": was, "markdown": was, "final": now},
+            "sizes": {f"{sku}-1": "AU M", f"{sku}-2": "Denim W32/L32"},
+        }
         for sku, name, gender, cat, now, was in items
     }
     blob = json.dumps({"event": "ti.data.products", "eventData": {"list": "catalog"}, "products": products})
@@ -28,7 +34,9 @@ def iconic_page(*items):
 
 def dj_card(pid, name, now, was=None, sizes=("S", "M"), more=False):
     price = f"Price is now ${now}, it was ${was}" if was else f"Price ${now}"
-    size_items = "".join(f"<li><span>{s}</span></li>" for s in sizes) + ("<li><button>More</button></li>" if more else "")
+    size_items = "".join(f"<li><span>{s}</span></li>" for s in sizes) + (
+        "<li><button>More</button></li>" if more else ""
+    )
     return (
         f'<article class="ProductCard-module__x__root"><a href="/product/brand-{name.lower().replace(" ", "-")}-{pid}">'
         f'<img alt="" src="https://www.davidjones.com/productimages/{pid}.jpg"/>'
@@ -67,7 +75,16 @@ def test_parse_davidjones_reads_sale_and_full_price_cards():
 
 
 def test_from_listing_categorises_and_skips():
-    base = {"id": "1", "brand": "Gant", "url": "u", "image": None, "hint": "", "sizes": ["M"], "price": 89.0, "was": 139.0}
+    base = {
+        "id": "1",
+        "brand": "Gant",
+        "url": "u",
+        "image": None,
+        "hint": "",
+        "sizes": ["M"],
+        "price": 89.0,
+        "was": 139.0,
+    }
     shirt = from_listing(DJ, {**base, "title": "Oxford Shirt"})
     assert shirt.id == "davidjones:1" and shirt.category == "Shirts" and shirt.discount_pct == 36
     assert shirt.fabric == "unknown"
@@ -105,8 +122,11 @@ def test_fetch_listing_stops_when_a_page_adds_nothing(monkeypatch):
     session = FakeSession([FakeResponse(200, one), FakeResponse(200, two), FakeResponse(200, two)])
     got = fetch_listing(DJ, session, pause=0)
     assert [p["id"] for p in got] == ["1", "2"]
-    assert session.calls == [("https://www.davidjones.com/sale/men", 1), ("https://www.davidjones.com/sale/men", 2),
-                             ("https://www.davidjones.com/sale/men", 3)]
+    assert session.calls == [
+        ("https://www.davidjones.com/sale/men", 1),
+        ("https://www.davidjones.com/sale/men", 2),
+        ("https://www.davidjones.com/sale/men", 3),
+    ]
 
 
 def test_listing_shop_syncs_into_the_database(db):

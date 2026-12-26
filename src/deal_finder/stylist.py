@@ -27,8 +27,20 @@ from deal_finder.normalize import _RULES_RE, CATEGORIES
 from deal_finder.style import AESTHETICS, OCCASIONS, formality_range
 
 Category = Literal[
-    "Suits", "Tailoring", "Shirts", "Polos", "T-shirts", "Knitwear", "Sweats",
-    "Outerwear", "Trousers", "Jeans", "Shorts", "Swim", "Shoes", "Accessories",
+    "Suits",
+    "Tailoring",
+    "Shirts",
+    "Polos",
+    "T-shirts",
+    "Knitwear",
+    "Sweats",
+    "Outerwear",
+    "Trousers",
+    "Jeans",
+    "Shorts",
+    "Swim",
+    "Shoes",
+    "Accessories",
 ]
 MODEL = os.environ.get("DEAL_FINDER_MODEL", "claude-opus-5")
 OPENROUTER_URL = "https://openrouter.ai/api"
@@ -41,7 +53,9 @@ LOOK_FIRST = 40  # extra points, in For You, for a piece labelled with the chose
 
 class Slot(BaseModel):
     category: Category
-    keywords: list[str] = Field(default_factory=list, description="Words to look for in product names, e.g. 'linen', 'loafer'")
+    keywords: list[str] = Field(
+        default_factory=list, description="Words to look for in product names, e.g. 'linen', 'loafer'"
+    )
     colours: list[str] = Field(default_factory=list)
 
 
@@ -59,38 +73,93 @@ def S(category: str, *keywords: str) -> Slot:
 
 
 PRESETS: list[tuple[str, str, list[Slot]]] = [
-    (r"wedding|formal|black tie|cocktail|race ?day|gala", "Wedding guest", [
-        S("Suits", "suit"), S("Shirts", "white", "dress", "business"), S("Shoes", "derby", "oxford", "loafer"),
-        S("Accessories", "tie"), S("Accessories", "pocket square"),
-    ]),
-    (r"office|work|business|corporate|interview", "Office", [
-        S("Shirts", "business", "shirt"), S("Trousers", "trouser", "wool"), S("Tailoring", "blazer", "sport"),
-        S("Shoes", "derby", "loafer"), S("Knitwear", "merino"), S("Accessories", "belt"),
-    ]),
-    (r"\bdate\b|night out|evening", "Date night", [
-        S("Shirts", "linen", "oxford", "knit"), S("Trousers", "trouser", "chino", "pleat"),
-        S("Knitwear", "merino", "polo", "fine"), S("Shoes", "loafer", "suede", "chelsea"),
-        S("Outerwear", "jacket", "suede", "overshirt"),
-    ]),
-    (r"smart|dinner|drinks|party|lunch", "Smart casual", [
-        S("Shirts", "oxford", "linen"), S("Knitwear", "merino", "knit"), S("Trousers", "chino", "trouser"),
-        S("Tailoring", "blazer", "unstructured"), S("Shoes", "loafer", "suede"),
-    ]),
-    (r"summer|beach|holiday|resort|tropic|linen|hot", "Summer", [
-        S("Shirts", "linen", "resort", "camp"), S("Shorts", "linen", "chino"), S("Polos", "knit", "polo"),
-        S("Trousers", "linen", "drawstring"), S("Shoes", "loafer", "espadrille", "sneaker"),
-    ]),
-    (r"winter|cold|snow|layer|autumn", "Winter", [
-        S("Outerwear", "coat", "overcoat", "wool"), S("Knitwear", "merino", "cashmere", "wool"),
-        S("Trousers", "wool", "flannel"), S("Shirts", "oxford", "flannel"), S("Shoes", "boot", "chelsea"),
-    ]),
-    (r"weekend|casual|relaxed|street|errand|travel", "Weekend", [
-        S("T-shirts", "tee"), S("Jeans", "denim"), S("Knitwear", "knit"), S("Outerwear", "jacket", "overshirt"),
-        S("Shoes", "sneaker"),
-    ]),
+    (
+        r"wedding|formal|black tie|cocktail|race ?day|gala",
+        "Wedding guest",
+        [
+            S("Suits", "suit"),
+            S("Shirts", "white", "dress", "business"),
+            S("Shoes", "derby", "oxford", "loafer"),
+            S("Accessories", "tie"),
+            S("Accessories", "pocket square"),
+        ],
+    ),
+    (
+        r"office|work|business|corporate|interview",
+        "Office",
+        [
+            S("Shirts", "business", "shirt"),
+            S("Trousers", "trouser", "wool"),
+            S("Tailoring", "blazer", "sport"),
+            S("Shoes", "derby", "loafer"),
+            S("Knitwear", "merino"),
+            S("Accessories", "belt"),
+        ],
+    ),
+    (
+        r"\bdate\b|night out|evening",
+        "Date night",
+        [
+            S("Shirts", "linen", "oxford", "knit"),
+            S("Trousers", "trouser", "chino", "pleat"),
+            S("Knitwear", "merino", "polo", "fine"),
+            S("Shoes", "loafer", "suede", "chelsea"),
+            S("Outerwear", "jacket", "suede", "overshirt"),
+        ],
+    ),
+    (
+        r"smart|dinner|drinks|party|lunch",
+        "Smart casual",
+        [
+            S("Shirts", "oxford", "linen"),
+            S("Knitwear", "merino", "knit"),
+            S("Trousers", "chino", "trouser"),
+            S("Tailoring", "blazer", "unstructured"),
+            S("Shoes", "loafer", "suede"),
+        ],
+    ),
+    (
+        r"summer|beach|holiday|resort|tropic|linen|hot",
+        "Summer",
+        [
+            S("Shirts", "linen", "resort", "camp"),
+            S("Shorts", "linen", "chino"),
+            S("Polos", "knit", "polo"),
+            S("Trousers", "linen", "drawstring"),
+            S("Shoes", "loafer", "espadrille", "sneaker"),
+        ],
+    ),
+    (
+        r"winter|cold|snow|layer|autumn",
+        "Winter",
+        [
+            S("Outerwear", "coat", "overcoat", "wool"),
+            S("Knitwear", "merino", "cashmere", "wool"),
+            S("Trousers", "wool", "flannel"),
+            S("Shirts", "oxford", "flannel"),
+            S("Shoes", "boot", "chelsea"),
+        ],
+    ),
+    (
+        r"weekend|casual|relaxed|street|errand|travel",
+        "Weekend",
+        [
+            S("T-shirts", "tee"),
+            S("Jeans", "denim"),
+            S("Knitwear", "knit"),
+            S("Outerwear", "jacket", "overshirt"),
+            S("Shoes", "sneaker"),
+        ],
+    ),
 ]
 DEFAULT = PRESETS[3]  # smart casual
-PRESET_OCCASION = {"Wedding guest": "wedding", "Office": "office", "Date night": "date_night", "Summer": "holiday", "Weekend": "weekend"}
+PRESET_OCCASION = {
+    "Wedding guest": "wedding",
+    "Office": "office",
+    "Date night": "date_night",
+    "Summer": "holiday",
+    "Weekend": "weekend",
+}
 OCCASION_PRESET = {o: next(p for p in PRESETS if p[1] == name) for name, o in PRESET_OCCASION.items()}
 
 AESTHETIC_WORDS = {
@@ -104,23 +173,72 @@ AESTHETIC_WORDS = {
 }
 # Pieces for a look picked on its own, with no occasion or brief.
 AESTHETIC_PIECES = {
-    "old_money": [S("Knitwear", "cashmere", "merino", "cable"), S("Shirts", "oxford", "linen"), S("Trousers", "chino", "pleat", "linen"),
-                  S("Tailoring", "blazer", "linen"), S("Shoes", "loafer", "suede")],
+    "old_money": [
+        S("Knitwear", "cashmere", "merino", "cable"),
+        S("Shirts", "oxford", "linen"),
+        S("Trousers", "chino", "pleat", "linen"),
+        S("Tailoring", "blazer", "linen"),
+        S("Shoes", "loafer", "suede"),
+    ],
     "smart_casual": DEFAULT[2],
-    "tailored": [S("Suits", "suit"), S("Shirts", "business", "dress"), S("Shoes", "derby", "oxford", "loafer"), S("Accessories", "tie")],
-    "minimalist": [S("T-shirts", "heavyweight", "tee"), S("Trousers", "relaxed", "trouser"), S("Knitwear", "crew", "knit"),
-                   S("Outerwear", "jacket", "coat"), S("Shoes", "sneaker", "leather")],
+    "tailored": [
+        S("Suits", "suit"),
+        S("Shirts", "business", "dress"),
+        S("Shoes", "derby", "oxford", "loafer"),
+        S("Accessories", "tie"),
+    ],
+    "minimalist": [
+        S("T-shirts", "heavyweight", "tee"),
+        S("Trousers", "relaxed", "trouser"),
+        S("Knitwear", "crew", "knit"),
+        S("Outerwear", "jacket", "coat"),
+        S("Shoes", "sneaker", "leather"),
+    ],
     "coastal": PRESETS[4][2],
-    "rugged": [S("Shirts", "flannel", "overshirt", "chambray"), S("Jeans", "selvedge", "denim"), S("Outerwear", "chore", "field", "jacket"),
-               S("Shoes", "boot")],
-    "streetwear": [S("Sweats", "hood", "sweat"), S("T-shirts", "tee", "graphic"), S("Trousers", "cargo", "jogger"),
-                   S("Outerwear", "bomber", "puffer"), S("Shoes", "sneaker")],
+    "rugged": [
+        S("Shirts", "flannel", "overshirt", "chambray"),
+        S("Jeans", "selvedge", "denim"),
+        S("Outerwear", "chore", "field", "jacket"),
+        S("Shoes", "boot"),
+    ],
+    "streetwear": [
+        S("Sweats", "hood", "sweat"),
+        S("T-shirts", "tee", "graphic"),
+        S("Trousers", "cargo", "jogger"),
+        S("Outerwear", "bomber", "puffer"),
+        S("Shoes", "sneaker"),
+    ],
 }
 
 COLOURS = [
-    "navy", "black", "white", "grey", "gray", "charcoal", "blue", "sky", "green", "olive",
-    "khaki", "stone", "beige", "sand", "tan", "brown", "cognac", "camel", "cream", "ecru",
-    "burgundy", "red", "pink", "rust", "orange", "yellow", "purple", "lilac",
+    "navy",
+    "black",
+    "white",
+    "grey",
+    "gray",
+    "charcoal",
+    "blue",
+    "sky",
+    "green",
+    "olive",
+    "khaki",
+    "stone",
+    "beige",
+    "sand",
+    "tan",
+    "brown",
+    "cognac",
+    "camel",
+    "cream",
+    "ecru",
+    "burgundy",
+    "red",
+    "pink",
+    "rust",
+    "orange",
+    "yellow",
+    "purple",
+    "lilac",
 ]
 
 
@@ -140,7 +258,7 @@ def plan_free(brief: str, aesthetic: str | None = None, occasion: str | None = N
     found = []
     for cat, rx in _RULES_RE:
         for m in rx.finditer(text):
-            before = text[max(0, m.start() - 24): m.start()].split()[-2:]
+            before = text[max(0, m.start() - 24) : m.start()].split()[-2:]
             own = [c for c in COLOURS if c in before]
             found.append((m.start(), Slot(category=cat, keywords=[m.group(0).strip()], colours=own)))
     slots, seen = [], set()
@@ -150,7 +268,9 @@ def plan_free(brief: str, aesthetic: str | None = None, occasion: str | None = N
             seen.add(key)
             slots.append(slot)
     if slots:
-        return Plan(look="Your list", slots=slots[:7], fabric=fabric, aesthetic=aesthetic, occasion=occasion, source="keywords")
+        return Plan(
+            look="Your list", slots=slots[:7], fabric=fabric, aesthetic=aesthetic, occasion=occasion, source="keywords"
+        )
 
     preset = OCCASION_PRESET.get(occasion or "") or next((p for p in PRESETS if re.search(p[0], text)), None)
     if preset:
@@ -256,16 +376,22 @@ def plan_ai(brief: str, db: DB | None = None) -> Plan:
 
 
 def plan_for(
-    brief: str, db: DB | None = None, use_ai: bool = False, aesthetic: str | None = None, occasion: str | None = None,
+    brief: str,
+    db: DB | None = None,
+    use_ai: bool = False,
+    aesthetic: str | None = None,
+    occasion: str | None = None,
 ) -> Plan:
     """Read the brief. A look or occasion picked directly beats what the brief implies."""
     if brief.strip() and use_ai and ai_available():
         try:
             plan = plan_ai(brief, db)
-            return plan.model_copy(update={
-                "aesthetic": aesthetic or plan.aesthetic or aesthetic_in(brief),
-                "occasion": occasion or plan.occasion,
-            })
+            return plan.model_copy(
+                update={
+                    "aesthetic": aesthetic or plan.aesthetic or aesthetic_in(brief),
+                    "occasion": occasion or plan.occasion,
+                }
+            )
         except Exception:  # network, quota, bad key: the free reading still works
             pass
     return plan_free(brief, aesthetic, occasion)
@@ -309,8 +435,12 @@ def rank_for(slot: Slot, items: list[dict], strict: bool, plan: Plan | None = No
                 items = [d for d in items if _has(d, words)]
     for d in items:
         d["fit"] = round(
-            d["score"] + (30 if _has(d, slot.keywords) else 0) + (20 if _has(d, slot.colours) else 0)
-            + (style_bonus(d, plan) if plan else 0), 1)
+            d["score"]
+            + (30 if _has(d, slot.keywords) else 0)
+            + (20 if _has(d, slot.colours) else 0)
+            + (style_bonus(d, plan) if plan else 0),
+            1,
+        )
     return sorted(items, key=lambda d: -d["fit"])
 
 
@@ -367,9 +497,14 @@ def build_outfit(
     pools = []
     for slot in plan.slots:
         f = Filters(
-            categories=[slot.category], stores=base.stores, fabric=plan.fabric if plan.fabric != "any" else base.fabric,
-            premium_only=base.premium_only, include_storewide=base.include_storewide,
-            min_discount=base.min_discount, my_sizes=base.my_sizes, limit=400,
+            categories=[slot.category],
+            stores=base.stores,
+            fabric=plan.fabric if plan.fabric != "any" else base.fabric,
+            premium_only=base.premium_only,
+            include_storewide=base.include_storewide,
+            min_discount=base.min_discount,
+            my_sizes=base.my_sizes,
+            limit=400,
         )
         items = search(db, f, sizes)["items"]
         if allowed:
@@ -391,11 +526,17 @@ def build_outfit(
         remaining = budget
         for i, pool in enumerate(pools):
             # Leave enough for the cheapest option of every slot still to fill.
-            reserve = sum(min((d["price"] for d in p if d["id"] not in taken), default=0) for p in pools[i + 1:])
+            reserve = sum(min((d["price"] for d in p if d["id"] not in taken), default=0) for p in pools[i + 1 :])
             options = [d for d in pool if d["id"] not in taken]
-            within = [d for d in options if d["price"] <= remaining - reserve] or [d for d in options if d["price"] <= remaining]
+            within = [d for d in options if d["price"] <= remaining - reserve] or [
+                d for d in options if d["price"] <= remaining
+            ]
             # Pieces from earlier looks may return, but only when nothing new fits nearly as well.
-            pick = max(within, key=lambda d: d["fit"] - clash(d, chosen) - (REUSED if family(d) in earlier else 0), default=None)
+            pick = max(
+                within,
+                key=lambda d: d["fit"] - clash(d, chosen) - (REUSED if family(d) in earlier else 0),
+                default=None,
+            )
             if pick:
                 taken.add(pick["id"])
                 chosen.append(pick)

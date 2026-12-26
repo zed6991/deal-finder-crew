@@ -1,11 +1,11 @@
 #!/usr/bin/env python
 """Command line.
 
-    deal_finder                     open the app (same as `serve`)
-    deal_finder sync                refresh every shop's catalogue (free)
-    deal_finder deals [words]       top deals in the terminal
-    deal_finder outfit "brief" 500  build outfits within a budget
-    deal_finder label               label new products' style with a model (paid)
+deal_finder                     open the app (same as `serve`)
+deal_finder sync                refresh every shop's catalogue (free)
+deal_finder deals [words]       top deals in the terminal
+deal_finder outfit "brief" 500  build outfits within a budget
+deal_finder label               label new products' style with a model (paid)
 """
 
 from __future__ import annotations
@@ -61,8 +61,13 @@ def deals(args) -> None:
 
     db = _db()
     f = Filters(
-        q=" ".join(args.words), categories=args.category or [], min_discount=args.min_discount,
-        min_price=args.min_price, max_price=args.max_price, premium_only=args.premium, limit=args.limit,
+        q=" ".join(args.words),
+        categories=args.category or [],
+        min_discount=args.min_discount,
+        min_price=args.min_price,
+        max_price=args.max_price,
+        premium_only=args.premium,
+        limit=args.limit,
     )
     r = search(db, f)
     if not r["total"]:
@@ -98,7 +103,9 @@ def label(args) -> None:
 
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     if not style.available():
-        sys.exit("Add OPENROUTER_API_KEY to .env to label products with a model. The free rules already label everything.")
+        sys.exit(
+            "Add OPENROUTER_API_KEY to .env to label products with a model. The free rules already label everything."
+        )
     db = _db()
     print(style.label_new(db, budget_s=args.minutes * 60))
     c = style.counts(db)
@@ -131,7 +138,9 @@ def cli() -> None:
     s = sub.add_parser("outfit", help="build an outfit within a budget")
     s.add_argument("brief")
     s.add_argument("budget", type=float)
-    s.add_argument("--ai", action="store_true", help="read the brief with Claude (needs ANTHROPIC_API_KEY or OPENROUTER_API_KEY)")
+    s.add_argument(
+        "--ai", action="store_true", help="read the brief with Claude (needs ANTHROPIC_API_KEY or OPENROUTER_API_KEY)"
+    )
     s.add_argument("--style", choices=list(AESTHETICS), help="a look, e.g. old_money")
     s.add_argument("--occasion", choices=list(OCCASIONS), help="what it is for, e.g. office")
     s.set_defaults(run=outfit)

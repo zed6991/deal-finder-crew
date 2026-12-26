@@ -13,17 +13,31 @@ AT = datetime(2026, 9, 3, tzinfo=timezone.utc)
 
 def seed(db):
     mj = BY_KEY["mjbale"]
-    db.record("mjbale", [from_shopify(mj, r) for r in [
-        raw("coat", "Navy Wool Coat", 300, 700, ptype="Outerwear", tags=["comp:100% Wool"]),
-        raw("shirt", "White Oxford Shirt", 60, 150, ptype="Shirts"),
-        raw("tee", "Plain Tee", 40, ptype="T-shirts"),
-    ]], at=DAY1)
+    db.record(
+        "mjbale",
+        [
+            from_shopify(mj, r)
+            for r in [
+                raw("coat", "Navy Wool Coat", 300, 700, ptype="Outerwear", tags=["comp:100% Wool"]),
+                raw("shirt", "White Oxford Shirt", 60, 150, ptype="Shirts"),
+                raw("tee", "Plain Tee", 40, ptype="T-shirts"),
+            ]
+        ],
+        at=DAY1,
+    )
     # The tee drops from $40 to $30 on day two.
-    db.record("mjbale", [from_shopify(mj, r) for r in [
-        raw("coat", "Navy Wool Coat", 300, 700, ptype="Outerwear", tags=["comp:100% Wool"]),
-        raw("shirt", "White Oxford Shirt", 60, 150, ptype="Shirts"),
-        raw("tee", "Plain Tee", 30, ptype="T-shirts"),
-    ]], at=DAY2)
+    db.record(
+        "mjbale",
+        [
+            from_shopify(mj, r)
+            for r in [
+                raw("coat", "Navy Wool Coat", 300, 700, ptype="Outerwear", tags=["comp:100% Wool"]),
+                raw("shirt", "White Oxford Shirt", 60, 150, ptype="Shirts"),
+                raw("tee", "Plain Tee", 30, ptype="T-shirts"),
+            ]
+        ],
+        at=DAY2,
+    )
 
 
 def test_totals_and_breakdowns(db):
