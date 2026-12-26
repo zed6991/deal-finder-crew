@@ -9,7 +9,7 @@ Deal Finder reads the public catalogues of Australian menswear shops, keeps ever
 - **Themes**: say who you want to dress like, such as a tech person or a finance professional, and Deals, Outfit and For You favour the brands and pieces those people wear, and say why.
 - **For You**: complete looks from today's deals, chosen for the person's theme or style, sizes and budget.
 - **Outfit**: up to three outfits from a description, a look or an occasion, each within budget.
-- **Match a photo**: the pieces in an outfit photo, found in today's deals. Paid; the photo is never stored.
+- **Match a photo**: the pieces in an outfit photo, found in today's deals: the same kind of garment, in the closest colour. Paid; the photo is never stored.
 - **Wardrobe**: the fewest pieces that make the most outfits within budget, counting what the person owns.
 - **Insights**: the whole market at a glance.
 - **Saved**: watch an item's price from the day it was saved.
@@ -24,6 +24,7 @@ Deal Finder reads the public catalogues of Australian menswear shops, keeps ever
 - One broken shop never stops the others. It shows in red in Stores.
 - The hosted app is on the open internet, so every page is behind `APP_PASSWORD`.
 
+- The kind of garment asked for is a rule. If no shop has a puffer vest, that piece is left empty; it is never filled with a denim jacket. Colour can be close.
 - A theme's brands are our reading of published guides, so the page always shows them. A theme we don't know says so and never falls back in silence.
 
 ## Not for now

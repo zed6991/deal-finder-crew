@@ -5,6 +5,7 @@ Everything in `docs/SPEC.md` is built.
 - **Catalogue**: 25 Shopify shops, THE ICONIC and David Jones, refreshed on request. Country Road and lululemon are searched through Serper when a key is set.
 - **Pages**: Deals, Brands, For You, Outfit (with photo matching), Wardrobe, Insights, Saved and Stores.
 - **Themes**: Tech, Finance, Old money, Uni student, Creative and Outdoors, each with its own brands and pieces (`themes.py`).
+- **Matching**: a garment named in a brief or seen in a photo is matched by kind first, then by the closest colour (`garments.py`).
 - **Look**: the quiet, photo-led design in `docs/BRAND.md`. Deals has live filters with counts beside every option.
 - **Command line**: sync, deals, outfit and label.
 - **Hosting**: Vercel with Neon Postgres, behind a password.
@@ -13,7 +14,8 @@ Everything in `docs/SPEC.md` is built.
 ## Known gaps
 
 - David Jones is read in part: all its shoes and the best sellers of each clothing section, to stay inside Vercel's time limit.
-- Photo matching is tested with a fake client only; it has not yet read a real photo. The same goes for the paid reading of a theme we have not written.
+- Photo matching is tested with a fake client only; it has not yet read a real photo. The matching after it was tried on seven real photos, read by hand. The same goes for the paid reading of a theme we have not written.
+- Garments and colours are matched by the shop's words, not its photos, so a name that leaves out "denim" or gets its colour wrong can still mislead.
 - lululemon refuses catalogue reads, so themes that name it only find it through the paid search.
 - Themes read an item's brand and name, not its photo, so an odd piece can slip in.
 - `main.py`, the command line, has no tests.

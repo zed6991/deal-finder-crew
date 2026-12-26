@@ -193,7 +193,8 @@ To try hosted mode locally: `VERCEL=1 APP_PASSWORD=… DATABASE_URL=postgresql:/
   set a budget. You get up to three outfits that go together, mixing shops,
   within budget and in your sizes, with alternatives to tap and swap.
   **Match a photo** (paid, about 2 US cents) has Claude read the pieces in an
-  outfit photo, then fills them from today's deals for free. A photo is only
+  outfit photo you choose, paste or drop, then fills them from today's deals
+  for free: always the same kind of garment, in the closest colour. A photo is only
   paid for once, ten a day at most (`DEAL_FINDER_PHOTO_CAP`), and is never stored.
 * **Wardrobe**: a few pieces that all go together, chosen to make the most
   outfits for your budget. Add what you already own ("navy chinos"), or tap
@@ -244,6 +245,7 @@ src/deal_finder/
 ├── themes.py      who you want to dress like: each theme's brands and pieces
 ├── style.py       style labels: looks, occasions, formality (free rules; optional model)
 ├── stylist.py     brief → shopping list (presets, keywords, or Claude) → up to three outfits
+├── garments.py    what kind of garment a name means, and which colours are close
 ├── photo.py       optional paid reading of an outfit photo
 ├── wardrobe.py    fewest pieces, most outfits, counting what you own
 ├── foryou.py      your style profile → a feed of complete looks; "not for me" and saved looks

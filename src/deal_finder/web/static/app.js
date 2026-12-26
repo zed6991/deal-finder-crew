@@ -635,6 +635,10 @@ function outfitView() {
     el("div", { class: "bench" }, el("div", {}, formEl, ...photo), results)));
 }
 
+const emptySlot = (s) => s.none && s.slot.garment
+  ? `No ${s.slot.garment} is on sale in the shops and sizes picked, so this is left empty rather than filled with something else.`
+  : "Nothing fits the budget and sizes. Try one of the others.";
+
 function renderOutfit(r, box) {
   const looks = r.looks?.length ? r.looks : [{ picks: r.slots.map((s) => s.pick) }];
   let picks = [...looks[0].picks];
@@ -661,7 +665,7 @@ function renderOutfit(r, box) {
       const pick = picks[i];
       const options = [pick, s.pick, ...s.alternates].filter(Boolean).filter((d, j, a) => a.findIndex((x) => x.id === d.id) === j);
       body.replaceChildren(
-        pick ? dealCard(pick) : el("div", { class: "error-card", text: "Nothing fits the budget and sizes. Try one of the others." }),
+        pick ? dealCard(pick) : el("div", { class: "error-card", text: emptySlot(s) }),
         options.length > 1 ? el("div", {},
           el("div", { class: "alts-label", text: "Tap to swap" }),
           el("div", { class: "alts" }, options.map((d) => dealCard(d, {
@@ -670,7 +674,7 @@ function renderOutfit(r, box) {
           })))) : null);
     };
     draws.push(draw);
-    const words = [...s.slot.colours, ...s.slot.keywords].slice(0, 4).join(", ");
+    const words = s.slot.garment ? [s.slot.colours[0], s.slot.garment].filter(Boolean).join(" ") : [...s.slot.colours, ...s.slot.keywords].slice(0, 4).join(", ");
     return el("section", { class: "slot" },
       el("div", { class: "slot-head" }, el("h3", { text: s.slot.category }), el("span", { text: words })), body);
   });

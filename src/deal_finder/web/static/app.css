@@ -442,6 +442,11 @@ a.row:hover, .row-btn:hover, .check-row:hover { background: var(--bg-soft); }
 .meter { height: 4px; margin-top: 8px; border-radius: 2px; background: var(--line); overflow: hidden; }
 .meter i { display: block; height: 100%; background: var(--accent); }
 .meter-caption { margin-top: 6px; color: var(--label-2); font-size: 13px; }
+.photo-drop.over { border-color: var(--accent); background: var(--accent-soft); }
+.reference { display: flex; align-items: center; gap: 16px; margin: 0 0 24px; }
+.reference img { width: 132px; max-height: 176px; object-fit: contain; border-radius: var(--radius); }
+.reference figcaption { display: grid; gap: 4px; color: var(--label-2); font-size: 13px; }
+.reference strong { color: var(--label); font-size: 15px; font-weight: 600; }
 .slot { margin-top: 32px; }
 .slot-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
 .slot-head h3 { font-size: 17px; font-weight: 600; }

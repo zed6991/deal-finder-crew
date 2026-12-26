@@ -23,11 +23,11 @@ from typing import TYPE_CHECKING, Any, Literal
 from pydantic import BaseModel, Field
 from pydantic.json_schema import SkipJsonSchema
 
-from deal_finder import themes
+from deal_finder import garments, themes
 from deal_finder.brands import key_of
 from deal_finder.db import DB
 from deal_finder.deals import Filters, search
-from deal_finder.normalize import _RULES_RE, CATEGORIES
+from deal_finder.normalize import _RULES_RE, _SLEEVE, CATEGORIES, category_of
 from deal_finder.style import AESTHETICS, OCCASIONS, formality_range
 
 log = logging.getLogger(__name__)
@@ -58,6 +58,7 @@ else:
 LOOKS = 3
 REUSED = 25  # points against repeating a piece from an earlier look
 SAME_BRAND = 8  # points against a brand already in a themed outfit, so one label does not fill it
+EVERYTHING = 100_000  # a named garment may be a poor deal, so look past the best few
 LOOK_FIRST = 40  # extra points, in For You, for a piece labelled with the chosen look
 
 
@@ -67,6 +68,11 @@ class Slot(BaseModel):
         default_factory=list, description="Words to look for in product names, e.g. 'linen', 'loafer'"
     )
     colours: list[str] = Field(default_factory=list)
+    garment: str = Field(
+        default="",
+        description="The exact kind of garment, only when one is named or seen, e.g. 'puffer vest' or 'chelsea boots'. "
+        "Only that kind will be shown.",
+    )
 
 
 class Plan(BaseModel):
@@ -274,21 +280,52 @@ def _split_pick(picked: str | None, named: str | None) -> tuple[str | None, str 
     return aesthetic or (theme if theme in AESTHETICS else None), theme
 
 
+# Words that describe the garment after them, though alone each names one too.
+_DESCRIBES = re.compile(r"knit\w*|merino|cashmere|hooded|fleece|denim|quilted", re.I)
+_FILLER = re.compile(r"^(?:an?|the|i|need|want|some|my|for|of|in|or|and|with|pair|good|nice|new|like|wear|dress)$")
+
+_WORD_START = re.compile(r"[a-z]*$")
+_PLURAL = re.compile(r"(?<!s)s$")
+
+
+def _garment_spans(text: str) -> list[tuple[int, int]]:
+    """Where each garment is named. "puffer vest" meets several rules but is one garment."""
+    text = _SLEEVE.sub(lambda m: " " * len(m.group()), text)  # "short sleeve" is not a pair of shorts
+    found = sorted(
+        (m.start() - len(_WORD_START.findall(text[: m.start()])[0]), m.end(), cat)  # from "over" in "overshirt"
+        for cat, rx in _RULES_RE
+        for m in rx.finditer(text)
+        if m.group().strip()
+    )
+    spans: list[tuple[int, int, str]] = []
+    for start, end, cat in found:
+        if spans:
+            first, last, before = spans[-1]
+            joined = not text[last:start].strip(" -") and (cat == before or _DESCRIBES.fullmatch(text[first:last]))
+            if start < last or joined:
+                spans[-1] = (first, max(last, end), cat)
+                continue
+        spans.append((start, end, cat))
+    return [(start, end) for start, end, _ in spans]
+
+
 def _named_garments(text: str) -> list[Slot]:
-    """Named garments, each with the colour written just before it:
-    "a navy blazer, white shirt and brown loafers"."""
-    found = []
-    cat: Any  # the rules only name real categories
-    for cat, rx in _RULES_RE:
-        for m in rx.finditer(text):
-            before = text[max(0, m.start() - 24) : m.start()].split()[-2:]
-            own = [c for c in COLOURS if c in before]
-            found.append((m.start(), Slot(category=cat, keywords=[m.group(0).strip()], colours=own)))
-    slots, seen = [], set()
-    for _, slot in sorted(found, key=lambda x: x[0]):
-        key = (slot.category, slot.keywords[0])
-        if key not in seen:
-            seen.add(key)
+    """Named garments, each with the colour and other words written just before it:
+    "a navy blazer, white linen shirt and brown loafers"."""
+    slots, done = [], 0
+    for start, end in _garment_spans(text):
+        name = text[start:end].strip()
+        category: Any = category_of(name)
+        before = re.split(r"[,;.+&]|\band\b|\bwith\b", text[done:start])[-1].split()[-3:]
+        done = end + len(text[end:]) - len(text[end:].lstrip("abcdefghijklmnopqrstuvwxyz"))
+        words = [w for w in before if w not in COLOURS and not _FILLER.match(w)]
+        slot = Slot(
+            category=category,
+            keywords=[*(_PLURAL.sub("", w) for w in name.split()), *words],
+            colours=[w for w in before if w in COLOURS],
+            garment=" ".join([*words, name]),
+        )
+        if category and slot not in slots:
             slots.append(slot)
     return slots[:7]
 
@@ -491,14 +528,41 @@ def theme_note(d: dict, plan: Plan) -> str:
     return f"{d['brand']} suits this look" if key_of(d["brand"]) in {key_of(b) for b in plan.brands} else ""
 
 
+def _rank_kind(slot: Slot, items: list[dict], plan: Plan | None) -> list[dict]:
+    kind, _ = garments.wanted(slot.category, slot.garment)
+    items = [d for d in items if kind.accepts(garments.kind_of(d["category"], d["title"]))]
+    for d in items:
+        d["colour_points"] = garments.colour_points(slot.colours, d)
+        words = 12 * sum(_has(d, [w]) for w in slot.keywords)
+        # Asked for a wool jacket, a rain shell is a jacket but not the one meant.
+        extra = 25 * bool(garments.kind_of(d["category"], d["title"]).makes - kind.makes)
+        d["fit"] = round(
+            d["score"] + min(words, 36) - extra + d["colour_points"] + (style_bonus(d, plan) if plan else 0), 1
+        )
+    return sorted(items, key=lambda d: -d["fit"])
+
+
+def _note(d: dict, slot: Slot, plan: Plan) -> str:
+    """The one reason on a card: first a warning about the colour, then why it suits."""
+    points = d.get("colour_points", 0)
+    if points == garments.OTHER:
+        return f"Right style, but not {slot.colours[0]}"
+    if points == garments.UNLISTED:
+        return "Colour not listed, so check the photo"
+    return theme_note(d, plan)
+
+
 def rank_for(slot: Slot, items: list[dict], strict: bool, plan: Plan | None = None) -> list[dict]:
     """Best matches first.
 
-    For a list the shopper wrote ("navy blazer"), the named garment and colour
+    A named garment is a rule: only that kind is returned, even if that is
+    nothing. Its colour is a preference, closest first. For any other list the shopper wrote ("navy blazer"), the named garment and colour
     are requirements whenever anything meets them. For a preset look they only
     lift matching pieces up the ranking. The plan's look and occasion lift
     pieces labelled for them.
     """
+    if strict and slot.garment:
+        return _rank_kind(slot, items, plan)
     if strict:
         for words in (slot.colours, slot.keywords):
             if words and any(_has(d, words) for d in items):
@@ -567,7 +631,7 @@ def build_outfit(  # noqa: C901, PLR0913, PLR0917
     pools = []
     for slot in plan.slots:
         f = Filters(
-            categories=[slot.category],
+            categories=garments.wanted(slot.category, slot.garment)[1] if slot.garment else [slot.category],
             stores=base.stores,
             fabric=plan.fabric if plan.fabric != "any" else base.fabric,
             premium_only=base.premium_only,
@@ -575,7 +639,7 @@ def build_outfit(  # noqa: C901, PLR0913, PLR0917
             include_storewide=base.include_storewide,
             min_discount=base.min_discount,
             my_sizes=base.my_sizes,
-            limit=400,
+            limit=EVERYTHING if slot.garment else 400,
         )
         items = search(db, f, sizes)["items"]
         if allowed:
@@ -587,7 +651,7 @@ def build_outfit(  # noqa: C901, PLR0913, PLR0917
                 d["fit"] += LOOK_FIRST if plan.aesthetic in d["style"]["aesthetics"] else 0
             ranked.sort(key=lambda d: -d["fit"])
         for d in ranked:
-            d["theme_note"] = theme_note(d, plan)
+            d["theme_note"] = _note(d, slot, plan)
         pools.append(ranked[:60])
 
     looks: list[dict] = []
@@ -637,7 +701,7 @@ def build_outfit(  # noqa: C901, PLR0913, PLR0917
             if d["id"] not in seen and len(alternates) < 8:
                 seen.add(d["id"])
                 alternates.append(d)
-        slots.append({"slot": slot.model_dump(), "pick": pick, "alternates": alternates})
+        slots.append({"slot": slot.model_dump(), "pick": pick, "alternates": alternates, "none": not pool})
 
     top = looks[0] if looks else _summary(first, budget)
     return {

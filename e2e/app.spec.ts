@@ -181,6 +181,42 @@ test("without a key, matching a photo says how to turn it on", async ({ page }) 
   await expect(page.locator("#view")).toContainText("Add ANTHROPIC_API_KEY or OPENROUTER_API_KEY to .env to turn on");
 });
 
+for (const way of ["chosen", "pasted", "dropped"]) {
+  test(`a ${way} photo shows with its matches, and a missing garment stays empty`, async ({ page }) => {
+    await page.route("**/api/status", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...((await response.json()) as object), ai: true } });
+    });
+    // The paid reading is faked; the free matching of what it saw is real.
+    await page.route("**/api/photo", async (route) => {
+      const { budget } = route.request().postDataJSON() as { budget: number };
+      const brief = "white linen shirt and black puffer vest";
+      const response = await route.fetch({ url: "/api/outfit", postData: { brief, budget, my_sizes: false } });
+      await route.fulfill({ response });
+    });
+    await page.goto("/#/outfit");
+    await expect(page.getByRole("button", { name: "Choose Photo" })).toBeEnabled();
+    await page.evaluate(async (how) => {
+      const canvas = document.createElement("canvas");
+      const blob = await new Promise<Blob | null>((done) => {
+        canvas.toBlob(done);
+      });
+      const data = new DataTransfer();
+      if (blob) data.items.add(new File([blob], "outfit.png", { type: "image/png" }));
+      const input = document.querySelector<HTMLInputElement>("input[type=file]");
+      if (how === "pasted") document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data }));
+      if (how === "dropped") input?.closest(".group")?.dispatchEvent(new DragEvent("drop", { dataTransfer: data }));
+      if (how === "chosen" && input) {
+        input.files = data.files;
+        input.dispatchEvent(new Event("change"));
+      }
+    }, way);
+    await expect(page.getByRole("img", { name: "Your outfit photo" })).toBeVisible();
+    await expect(page.locator(".slot").first()).toContainText("Bowral White Linen Shirt");
+    await expect(page.locator(".slot").last()).toContainText("No puffer vest is on sale");
+  });
+}
+
 test("every page opens on a phone", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));

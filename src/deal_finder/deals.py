@@ -42,14 +42,14 @@ GROUP_OF = {c: g for g, cats in SIZE_GROUPS.items() for c in cats}
 
 # Shops name colours freely, so filters use these families.
 COLOUR_WORDS = {
-    "black": "black|jet|onyx",
-    "grey": "gr[ae]y|charcoal|silver|slate|ash|graphite",
-    "white": "white|ivory|cream|ecru|bone|chalk|natural",
-    "beige": "beige|stone|sand|tan|camel|khaki|taupe|oatmeal|biscuit",
-    "brown": "brown|cognac|chocolate|mocha|tobacco|walnut|coffee",
-    "navy": "navy|ink|midnight",
-    "blue": "blue|sky|indigo|denim|cobalt|teal|aqua",
-    "green": "green|olive|sage|forest|moss|emerald",
+    "black": "black|blk|jet|onyx|obsidian|caviar",
+    "grey": "gr[ae]y|charcoal|silver|slate|ash|graphite|gry|gunmetal|steel",
+    "white": "white|wht|ivory|cream|ecru|bone|chalk|natural",
+    "beige": "beige|stone|sand|tan|camel|khaki|taupe|oatmeal|biscuit|wheat",
+    "brown": "brown|cognac|chocolate|mocha|tobacco|walnut|coffee|brn|cocoa|umber|bark",
+    "navy": "navy|nvy|ink|midnight",
+    "blue": "blue|blu|sky|indigo|denim|cobalt|teal|aqua",
+    "green": "green|grn|olive|sage|forest|moss|emerald",
     "red": "red|burgundy|wine|maroon|rust|bordeaux",
     "pink": "pink|rose|blush|coral",
     "purple": "purple|lilac|lavender|plum|mauve",
